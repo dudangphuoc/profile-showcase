@@ -86,11 +86,11 @@ function startStaticServer() {
   });
 }
 
-async function waitNextFrame(page) {
+async function waitDomCommit(page) {
   await page.evaluate(
     () =>
       new Promise((resolve) => {
-        window.requestAnimationFrame(() => resolve());
+        window.setTimeout(resolve, 0);
       })
   );
 }
@@ -295,6 +295,7 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
 
       return {
         failures,
+        expanded: document.querySelector('[data-session-panel]')?.getAttribute('data-mobile-expanded') === 'true',
         headerBottom,
         sheetTop,
         sheetBottom,
@@ -426,7 +427,7 @@ try {
     const vp = MOBILE_VIEWPORTS[vpIdx];
     if (vpIdx > 0) {
       await page.setViewportSize(vp);
-      await waitNextFrame(page);
+      await waitDomCommit(page);
     }
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
@@ -467,16 +468,19 @@ try {
         const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
         if (btn instanceof HTMLElement) btn.click();
       });
-      await waitNextFrame(page);
+      await waitDomCommit(page);
       const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
       const expAudit = await auditDomLayout(page, expLabel, false);
+      if (!expAudit.expanded) {
+        allFailures.push(`${expLabel}: sheet did not enter expanded state`);
+      }
       allFailures.push(...expAudit.failures);
       if (idx === SESSION_STOPS.length - 1) {
         await page.evaluate(() => {
           const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
           if (btn instanceof HTMLElement) btn.click();
         });
-        await waitNextFrame(page);
+        await waitDomCommit(page);
       }
 
       summaryRows.push({
@@ -497,19 +501,23 @@ try {
     await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
     for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
       await page.getByRole('tab', { name: tabName, exact: true }).click();
-      await waitNextFrame(page);
+      await waitDomCommit(page);
       const tabAudit = await auditDomLayout(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
       allFailures.push(...tabAudit.failures);
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
-    await waitNextFrame(page);
+    await waitDomCommit(page);
   }
 
   if (saveShotsDir) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await waitNextFrame(page);
-    await waitNextFrame(page);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        })
+    );
     const prefix = liveUrl ? 'live' : 'local';
     await page.screenshot({
       animations: 'disabled',
