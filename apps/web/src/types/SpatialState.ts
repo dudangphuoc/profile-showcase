@@ -16,6 +16,7 @@ export interface SpatialState {
   slabFan: number;
   cartridgeSeat: number;
   camLockClose: number;
+  canopyLift: number;
   manualExplode: number | null;
   xrayMode: boolean;
   reducedMotion: boolean;

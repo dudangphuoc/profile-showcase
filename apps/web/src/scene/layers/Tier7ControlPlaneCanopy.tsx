@@ -190,46 +190,21 @@ export function Tier7ControlPlaneCanopy({ materials }: LayerCommonProps) {
     };
   }, [geometries]);
 
-  useFrame(({ invalidate }, delta) => {
-    const dt = Math.min(delta, 0.05);
-    const alpha = spatialStore.reducedMotion ? 1 : 1 - Math.exp(-15 * dt);
+  useFrame(() => {
     const seat = spatialStore.cartridgeSeat;
     const lockClose = spatialStore.camLockClose;
-    const session = spatialStore.activeSession;
-    const manualExplode = spatialStore.manualExplode;
-    let moving = false;
-
-    const step = (curr: number, target: number): number => {
-      if (Math.abs(target - curr) < 0.002 || alpha >= 1) {
-        return target;
-      }
-      moving = true;
-      return THREE.MathUtils.lerp(curr, target, alpha);
-    };
+    const canopyLift = spatialStore.canopyLift;
 
     CARTRIDGE_SLOTS.forEach((slot, idx) => {
       const grp = cartridgeRefs.current[idx];
       if (!grp) {
         return;
       }
-      const targetX = slot.side * THREE.MathUtils.lerp(0.76, 0.56, seat);
-      grp.position.x = step(grp.position.x, targetX);
+      grp.position.x = slot.side * THREE.MathUtils.lerp(0.76, 0.56, seat);
     });
 
     if (canopyGroupRef.current) {
-      let targetCanopyOffsetY = 0.09;
-      if (manualExplode !== null && manualExplode > 0.01) {
-        targetCanopyOffsetY = 0.24 * manualExplode;
-      } else if (session === 11) {
-        targetCanopyOffsetY = 1.45;
-      } else if (session === 12) {
-        targetCanopyOffsetY = 0.22;
-      } else if (session === 13) {
-        targetCanopyOffsetY = 0.06;
-      } else {
-        targetCanopyOffsetY = 0.16;
-      }
-      canopyGroupRef.current.position.y = step(canopyGroupRef.current.position.y, targetCanopyOffsetY);
+      canopyGroupRef.current.position.y = canopyLift;
     }
 
     LOCK_COORDS.forEach((_coord, idx) => {
@@ -237,13 +212,8 @@ export function Tier7ControlPlaneCanopy({ materials }: LayerCommonProps) {
       if (!lock) {
         return;
       }
-      const targetRotY = lockClose * (Math.PI / 2);
-      lock.rotation.y = step(lock.rotation.y, targetRotY);
+      lock.rotation.y = lockClose * (Math.PI / 2);
     });
-
-    if (moving) {
-      invalidate();
-    }
   });
 
   return (

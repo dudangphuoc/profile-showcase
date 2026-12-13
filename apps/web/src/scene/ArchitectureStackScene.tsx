@@ -80,6 +80,9 @@ function StackRigAndAssembly({
   const rightVecRef = useRef(new THREE.Vector3());
   const upVecRef = useRef(new THREE.Vector3());
   const relVecRef = useRef(new THREE.Vector3());
+  const cornerVecRef = useRef(new THREE.Vector3());
+  const stageBoxRef = useRef(new THREE.Box3());
+  const tierBoxRef = useRef(new THREE.Box3());
 
   const smoothedViewOffsetYRef = useRef(0);
   const appliedViewOffsetYRef = useRef(Number.NaN);
@@ -317,7 +320,7 @@ function StackRigAndAssembly({
     }
 
     const liftParked = (targetY: number): number =>
-      isMobile && targetY > 1.9 ? targetY + 2.2 : targetY;
+      isMobile && targetY > 1.9 ? targetY + 7.5 : targetY;
 
     const finalY1 = liftParked(y1);
     const finalY2 = liftParked(y2);
@@ -326,6 +329,17 @@ function StackRigAndAssembly({
     const finalY5 = liftParked(y5);
     const finalY6 = liftParked(y6);
     const finalY7 = liftParked(y7);
+
+    let targetCanopyLift = 0.16;
+    if (manualExplode !== null && manualExplode > 0.01) {
+      targetCanopyLift = 0.24 * manualExplode;
+    } else if (sessionIndex === 11) {
+      targetCanopyLift = isMobile ? 0.72 : 1.45;
+    } else if (sessionIndex === 12) {
+      targetCanopyLift = 0.22;
+    } else if (sessionIndex === 13) {
+      targetCanopyLift = 0.06;
+    }
 
     const activeBlade =
       manualExplode !== null && manualExplode > 0.01
@@ -343,19 +357,30 @@ function StackRigAndAssembly({
     spatialStore.slabFan = trackLerp(spatialStore.slabFan, targetSlabFan, alpha);
     spatialStore.cartridgeSeat = trackLerp(spatialStore.cartridgeSeat, targetCartridgeSeat, alpha);
     spatialStore.camLockClose = trackLerp(spatialStore.camLockClose, targetCamLockClose, alpha);
+    spatialStore.canopyLift = trackLerp(spatialStore.canopyLift, targetCanopyLift, alpha);
 
-    if (t1Ref.current) t1Ref.current.position.y = trackLerp(t1Ref.current.position.y, finalY1, alpha);
-    if (t2Ref.current) t2Ref.current.position.y = trackLerp(t2Ref.current.position.y, finalY2, alpha);
-    if (t3Ref.current) t3Ref.current.position.y = trackLerp(t3Ref.current.position.y, finalY3, alpha);
-    if (t4Ref.current) t4Ref.current.position.y = trackLerp(t4Ref.current.position.y, finalY4, alpha);
-    if (t5Ref.current) t5Ref.current.position.y = trackLerp(t5Ref.current.position.y, finalY5, alpha);
-    if (t6Ref.current) t6Ref.current.position.y = trackLerp(t6Ref.current.position.y, finalY6, alpha);
-    if (t7Ref.current) t7Ref.current.position.y = trackLerp(t7Ref.current.position.y, finalY7, alpha);
+    const tierPairs: Array<[{ current: THREE.Group | null }, number, number]> = [
+      [t1Ref, finalY1, y1],
+      [t2Ref, finalY2, y2],
+      [t3Ref, finalY3, y3],
+      [t4Ref, finalY4, y4],
+      [t5Ref, finalY5, y5],
+      [t6Ref, finalY6, y6],
+      [t7Ref, finalY7, y7]
+    ];
+
+    for (const [ref, finalY] of tierPairs) {
+      if (ref.current) {
+        ref.current.position.y = trackLerp(ref.current.position.y, finalY, alpha);
+        ref.current.visible = !(isMobile && ref.current.position.y > 4.5);
+      }
+    }
 
     const targetYaw = isMobile ? spatialStore.targetYaw : 0;
     spatialStore.userYaw = trackLerp(spatialStore.userYaw, targetYaw, alpha);
     if (stackRootRef.current) {
       stackRootRef.current.rotation.y = spatialStore.userYaw;
+      stackRootRef.current.updateMatrixWorld(true);
     }
 
     const mobileZoom = isMobile ? 1.55 : 0;
@@ -409,53 +434,82 @@ function StackRigAndAssembly({
       desiredLookRef.current.set(wideShift * 0.78, -0.26, 0);
     }
 
-    let onStageMinY = -0.92;
+    let onStageMinY = -0.94;
     let onStageMaxY = 1.96;
     let halfSpanXZ = 1.48;
 
     if (isMobile && camera instanceof THREE.PerspectiveCamera) {
+      const canopyTopY = y7 + spatialStore.canopyLift + 0.22;
       if (manualExplode !== null && manualExplode > 0.01) {
-        onStageMinY = -0.92;
-        onStageMaxY = 1.96;
+        onStageMinY = -0.94;
+        onStageMaxY = Math.max(1.96, canopyTopY);
         halfSpanXZ = 1.48;
       } else if (sessionIndex === 0) {
-        onStageMinY = -0.92;
-        onStageMaxY = 1.96;
+        onStageMinY = -0.94;
+        onStageMaxY = Math.max(1.96, canopyTopY);
         halfSpanXZ = 1.48;
       } else if (sessionIndex === 1) {
-        onStageMinY = -0.92;
+        onStageMinY = -0.94;
         onStageMaxY = -0.42;
         halfSpanXZ = 1.15;
       } else if (sessionIndex === 2 || sessionIndex === 3) {
-        onStageMinY = -0.92;
+        onStageMinY = -0.94;
         onStageMaxY = y2 + 0.28;
         halfSpanXZ = 1.18;
       } else if (sessionIndex === 4) {
-        onStageMinY = -0.92;
+        onStageMinY = -0.94;
         onStageMaxY = y3 + 0.28;
         halfSpanXZ = 1.18;
       } else if (sessionIndex === 5) {
-        onStageMinY = -0.92;
+        onStageMinY = -0.94;
         onStageMaxY = y4 + 0.34;
         halfSpanXZ = 1.22;
       } else if (sessionIndex >= 6 && sessionIndex <= 9) {
-        onStageMinY = -0.92;
+        onStageMinY = -0.94;
         onStageMaxY = y5 + 0.58;
         halfSpanXZ = 1.32;
       } else if (sessionIndex === 10) {
-        onStageMinY = -0.92;
+        onStageMinY = -0.94;
         onStageMaxY = y6 + 0.38;
         halfSpanXZ = 1.24;
+      } else if (sessionIndex === 11) {
+        onStageMinY = -0.94;
+        onStageMaxY = Math.max(canopyTopY, y7 + 0.38);
+        halfSpanXZ = 1.3;
       } else {
-        onStageMinY = -0.92;
-        onStageMaxY = Math.max(y7 + 0.38, 0.62);
-        halfSpanXZ = 1.22;
+        onStageMinY = -0.94;
+        onStageMaxY = Math.max(canopyTopY, y7 + 0.38, 0.62);
+        halfSpanXZ = 1.24;
       }
 
-      desiredLookRef.current.y = (onStageMinY + onStageMaxY) * 0.5;
+      stageBoxRef.current.makeEmpty();
+      for (const [ref, _finalY, rawTargetY] of tierPairs) {
+        const grp = ref.current;
+        if (grp && grp.visible && rawTargetY <= 1.9) {
+          tierBoxRef.current.setFromObject(grp);
+          if (!tierBoxRef.current.isEmpty()) {
+            stageBoxRef.current.union(tierBoxRef.current);
+          }
+        }
+      }
+
+      const cosYaw = Math.cos(spatialStore.userYaw);
+      const sinYaw = Math.sin(spatialStore.userYaw);
+      for (const sx of [-halfSpanXZ, halfSpanXZ]) {
+        for (const sy of [onStageMinY, onStageMaxY]) {
+          for (const sz of [-halfSpanXZ, halfSpanXZ]) {
+            cornerVecRef.current.set(sx * cosYaw + sz * sinYaw, sy, -sx * sinYaw + sz * cosYaw);
+            stageBoxRef.current.expandByPoint(cornerVecRef.current);
+          }
+        }
+      }
+
+      const boxMin = stageBoxRef.current.min;
+      const boxMax = stageBoxRef.current.max;
+      desiredLookRef.current.y = (boxMin.y + boxMax.y) * 0.5;
 
       const stageTop = spatialStore.mobileStageTopPx;
-      const stageBottom = Math.max(stageTop + 140, spatialStore.mobileStageBottomPx);
+      const stageBottom = Math.max(stageTop + 80, spatialStore.mobileStageBottomPx);
       const stageHeight = stageBottom - stageTop;
       const stageWidth = Math.max(160, size.width - 24);
       const stageCenterY = (stageTop + stageBottom) * 0.5;
@@ -470,22 +524,17 @@ function StackRigAndAssembly({
 
       const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
       const tanHalfH = tanHalfV * aspect;
-      const padding = 1.15;
-      const maxNdcHalfX = Math.max(0.15, (stageWidth / Math.max(1, size.width)) / padding);
-      const maxNdcHalfY = Math.max(0.15, (stageHeight / Math.max(1, size.height)) / padding);
+      const padding = 1.18;
+      const maxNdcHalfX = Math.max(0.12, (stageWidth / Math.max(1, size.width)) / padding);
+      const maxNdcHalfY = Math.max(0.12, (stageHeight / Math.max(1, size.height)) / padding);
 
       let requiredDist = baseDist;
-      const cosYaw = Math.cos(spatialStore.userYaw);
-      const sinYaw = Math.sin(spatialStore.userYaw);
-
-      for (const sx of [-halfSpanXZ, halfSpanXZ]) {
-        for (const sy of [onStageMinY, onStageMaxY]) {
-          for (const sz of [-halfSpanXZ, halfSpanXZ]) {
-            const wx = sx * cosYaw + sz * sinYaw;
-            const wz = -sx * sinYaw + sz * cosYaw;
+      for (const wx of [boxMin.x, boxMax.x]) {
+        for (const wy of [boxMin.y, boxMax.y]) {
+          for (const wz of [boxMin.z, boxMax.z]) {
             relVecRef.current.set(
               wx - desiredLookRef.current.x,
-              sy - desiredLookRef.current.y,
+              wy - desiredLookRef.current.y,
               wz - desiredLookRef.current.z
             );
             const alongDir = relVecRef.current.dot(dirVecRef.current);
@@ -575,10 +624,14 @@ function StackRigAndAssembly({
       let minY = Number.POSITIVE_INFINITY;
       let maxY = Number.NEGATIVE_INFINITY;
 
-      for (const sx of [-halfSpanXZ, halfSpanXZ]) {
-        for (const sy of [onStageMinY, onStageMaxY]) {
-          for (const sz of [-halfSpanXZ, halfSpanXZ]) {
-            const [px, py] = projectToScreen(sx, sy, sz);
+      const boxMin = stageBoxRef.current.min;
+      const boxMax = stageBoxRef.current.max;
+      for (const wx of [boxMin.x, boxMax.x]) {
+        for (const wy of [boxMin.y, boxMax.y]) {
+          for (const wz of [boxMin.z, boxMax.z]) {
+            projVecRef.current.set(wx, wy, wz).project(camera);
+            const px = (projVecRef.current.x * 0.5 + 0.5) * size.width;
+            const py = (-projVecRef.current.y * 0.5 + 0.5) * size.height;
             if (px < minX) minX = px;
             if (px > maxX) maxX = px;
             if (py < minY) minY = py;
@@ -855,6 +908,7 @@ export function ArchitectureStackScene({
         gl={{
           antialias: true,
           powerPreference: 'low-power',
+          preserveDrawingBuffer: typeof navigator !== 'undefined' && navigator.webdriver === true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 0.98
         }}

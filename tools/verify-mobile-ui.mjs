@@ -95,32 +95,52 @@ async function waitDomCommit(page) {
   );
 }
 
-async function waitForSessionSettle(page, expectedCode) {
+async function waitForStageSettle(page, expectedCode, expectedExpanded) {
   await page.evaluate(
-    (code) =>
+    ({ code, expanded }) =>
       new Promise((resolve) => {
-        const deadline = performance.now() + 1100;
+        const deadline = performance.now() + 1200;
         let prevMinY = Number.NaN;
         let prevMaxY = Number.NaN;
         let prevSheetTop = Number.NaN;
+        let prevOffsetY = Number.NaN;
         let stableCount = 0;
 
         const tick = () => {
+          const header = document.querySelector('header');
           const panel = document.querySelector('[data-session-panel]');
           const stage = document.querySelector('[data-stage-canvas]');
           const currentCode = panel?.getAttribute('data-session-panel') ?? '';
+          const currentExpanded = panel?.getAttribute('data-mobile-expanded') === 'true';
           const minYRaw = stage?.dataset.stageMinY ?? '';
           const maxYRaw = stage?.dataset.stageMaxY ?? '';
+          const offsetYRaw = stage?.dataset.viewOffsetY ?? '';
 
-          if (currentCode === code && minYRaw !== '' && maxYRaw !== '' && panel) {
+          if (
+            header &&
+            panel &&
+            currentCode === code &&
+            currentExpanded === expanded &&
+            minYRaw !== '' &&
+            maxYRaw !== '' &&
+            offsetYRaw !== ''
+          ) {
             const minY = Number(minYRaw);
             const maxY = Number(maxYRaw);
-            const sheetTop = Math.round(panel.getBoundingClientRect().top);
+            const offsetY = Number(offsetYRaw);
+            const headerBottom = header.getBoundingClientRect().bottom;
+            const sheetTop = panel.getBoundingClientRect().top;
+            const stageTop = Math.round(headerBottom + 16);
+            const stageBottom = Math.max(stageTop + 80, Math.round(sheetTop - 16));
+            const expectedOffsetY = Math.round(window.innerHeight * 0.5 - (stageTop + stageBottom) * 0.5);
+
             if (
+              Math.abs(offsetY - expectedOffsetY) <= 2 &&
               !Number.isNaN(prevMinY) &&
               Math.abs(minY - prevMinY) <= 1 &&
               Math.abs(maxY - prevMaxY) <= 1 &&
-              Math.abs(sheetTop - prevSheetTop) <= 1
+              Math.abs(sheetTop - prevSheetTop) <= 1 &&
+              Math.abs(offsetY - prevOffsetY) <= 1
             ) {
               stableCount += 1;
               if (stableCount >= 1) {
@@ -133,6 +153,7 @@ async function waitForSessionSettle(page, expectedCode) {
             prevMinY = minY;
             prevMaxY = maxY;
             prevSheetTop = sheetTop;
+            prevOffsetY = offsetY;
           } else {
             stableCount = 0;
           }
@@ -146,14 +167,15 @@ async function waitForSessionSettle(page, expectedCode) {
 
         window.requestAnimationFrame(tick);
       }),
-    expectedCode
+    { code: expectedCode, expanded: expectedExpanded }
   );
 }
 
-async function auditDomLayout(page, scopeLabel, checkStageBounds) {
+async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam) {
   return page.evaluate(
-    ({ label, checkStage }) => {
+    ({ label, checkStage, seam }) => {
       const vw = window.innerWidth;
+      const vh = window.innerHeight;
       const docScrollWidth = document.documentElement.scrollWidth;
       const failures = [];
 
@@ -249,7 +271,9 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
       const sheetRect = document.querySelector('[data-session-panel]')?.getBoundingClientRect();
       const dockRect = document.querySelector('nav')?.getBoundingClientRect();
       const stageEl = document.querySelector('[data-stage-canvas]');
+      const panelEl = document.querySelector('[data-session-panel]');
 
+      const expanded = panelEl?.getAttribute('data-mobile-expanded') === 'true';
       const headerBottom = headerRect ? Math.round(headerRect.bottom) : 0;
       const sheetTop = sheetRect ? Math.round(sheetRect.top) : 0;
       const sheetBottom = sheetRect ? Math.round(sheetRect.bottom) : 0;
@@ -257,6 +281,10 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
       const dockTop = dockRect ? Math.round(dockRect.top) : 0;
       const stageMinY = stageEl?.dataset.stageMinY ? Number(stageEl.dataset.stageMinY) : null;
       const stageMaxY = stageEl?.dataset.stageMaxY ? Number(stageEl.dataset.stageMaxY) : null;
+
+      let objTopY = null;
+      let objBottomY = null;
+      let maxRowDelta = null;
 
       if (checkStage) {
         if (sheetBottom > dockTop + 1) {
@@ -266,10 +294,99 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
           failures.push(`${label}: missing mobile stage projected bounds`);
         } else {
           if (stageMinY < headerBottom + 2) {
-            failures.push(`${label}: 3D minY (${stageMinY}) < headerBottom + 2 (${headerBottom + 2})`);
+            failures.push(`${label}: 3D projected minY (${stageMinY}) < headerBottom + 2 (${headerBottom + 2})`);
           }
           if (stageMaxY > sheetTop - 2) {
-            failures.push(`${label}: 3D maxY (${stageMaxY}) > sheetTop - 2 (${sheetTop - 2})`);
+            failures.push(`${label}: 3D projected maxY (${stageMaxY}) > sheetTop - 2 (${sheetTop - 2})`);
+          }
+        }
+
+        const glCanvas = stageEl?.querySelector('canvas');
+        if (glCanvas instanceof HTMLCanvasElement && vw > 0 && vh > 0) {
+          let off = window.__verifyOffscreenCanvas;
+          if (!(off instanceof HTMLCanvasElement)) {
+            off = document.createElement('canvas');
+            window.__verifyOffscreenCanvas = off;
+          }
+          if (off.width !== vw || off.height !== vh) {
+            off.width = vw;
+            off.height = vh;
+          }
+          const ctx2d = off.getContext('2d', { willReadFrequently: true });
+          if (ctx2d) {
+            ctx2d.clearRect(0, 0, vw, vh);
+            ctx2d.drawImage(glCanvas, 0, 0, vw, vh);
+            const data = ctx2d.getImageData(0, 0, vw, vh).data;
+
+            for (let y = 0; y < vh; y += 1) {
+              let run = 0;
+              let maxRun = 0;
+              let total = 0;
+              for (let x = 8; x < vw - 8; x += 1) {
+                const offset = (y * vw + x) * 4;
+                const d =
+                  Math.abs(data[offset] - 10) +
+                  Math.abs(data[offset + 1] - 11) +
+                  Math.abs(data[offset + 2] - 14);
+                if (d >= 36) {
+                  run += 1;
+                  total += 1;
+                  if (run > maxRun) maxRun = run;
+                } else {
+                  run = 0;
+                }
+              }
+              if (maxRun >= 4 && total >= 6) {
+                if (objTopY === null) objTopY = y;
+                objBottomY = y;
+              }
+            }
+
+            if (seam && objTopY !== null) {
+              const yStart = Math.max(0, headerBottom + 8);
+              const yEnd = Math.min(vh - 1, objTopY - 8);
+              if (yEnd - yStart >= 4) {
+                const xMin = Math.floor(vw * 0.15);
+                const xMax = Math.max(xMin + 1, Math.floor(vw * 0.85));
+                let prevMean = Number.NaN;
+                let worst = 0;
+                for (let y = yStart; y < yEnd; y += 1) {
+                  let sum = 0;
+                  for (let x = xMin; x < xMax; x += 1) {
+                    const offset = (y * vw + x) * 4;
+                    sum +=
+                      0.2126 * data[offset] +
+                      0.7152 * data[offset + 1] +
+                      0.0722 * data[offset + 2];
+                  }
+                  const mean = sum / (xMax - xMin);
+                  if (!Number.isNaN(prevMean)) {
+                    const delta = Math.abs(mean - prevMean);
+                    if (delta > worst) worst = delta;
+                  }
+                  prevMean = mean;
+                }
+                maxRowDelta = Number(worst.toFixed(2));
+                if (maxRowDelta > 3.0) {
+                  failures.push(`${label}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
+                }
+              }
+            }
+          }
+        }
+
+        if (objTopY === null || objBottomY === null) {
+          failures.push(`${label}: no 3D hardware pixels detected on WebGL canvas`);
+        } else {
+          if (objTopY < headerBottom + 12) {
+            failures.push(
+              `${label}: rendered 3D objTopY (${objTopY}) < headerBottom + 12 (${headerBottom + 12})`
+            );
+          }
+          if (objBottomY > sheetTop - 12) {
+            failures.push(
+              `${label}: rendered 3D objBottomY (${objBottomY}) > sheetTop - 12 (${sheetTop - 12})`
+            );
           }
         }
       }
@@ -295,7 +412,7 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
 
       return {
         failures,
-        expanded: document.querySelector('[data-session-panel]')?.getAttribute('data-mobile-expanded') === 'true',
+        expanded,
         headerBottom,
         sheetTop,
         sheetBottom,
@@ -303,71 +420,16 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
         dockTop,
         stageMinY,
         stageMaxY,
+        objTopY,
+        objBottomY,
+        gapHdr: objTopY !== null ? objTopY - headerBottom : null,
+        gapSheet: objBottomY !== null ? sheetTop - objBottomY : null,
+        maxRowDelta,
         bladeGrid
       };
     },
-    { label: scopeLabel, checkStage: checkStageBounds }
+    { label: scopeLabel, checkStage: checkStageBounds, seam: measureSeam }
   );
-}
-
-async function measureUpperSeamDelta(page, viewport, headerBottom, stageMinY) {
-  const yStart = Math.max(0, Math.min(viewport.height - 4, Math.round(headerBottom + 8)));
-  const yEnd = Math.min(viewport.height, Math.round(stageMinY - 8));
-  const clipHeight = yEnd - yStart;
-  const clipWidth = Math.floor(viewport.width);
-  if (clipHeight < 4 || clipWidth < 4) {
-    return 0;
-  }
-
-  const pngBuffer = await page.screenshot({
-    type: 'png',
-    animations: 'disabled',
-    clip: { x: 0, y: yStart, width: clipWidth, height: clipHeight }
-  });
-  const base64 = pngBuffer.toString('base64');
-
-  return page.evaluate(async (b64) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = reject;
-    });
-    if (img.naturalHeight < 2 || img.naturalWidth < 4) {
-      return 0;
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return 0;
-    ctx.drawImage(img, 0, 0);
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-
-    const xMin = Math.floor(canvas.width * 0.15);
-    const xMax = Math.max(xMin + 1, Math.floor(canvas.width * 0.85));
-    const rowMeans = [];
-
-    for (let y = 0; y < canvas.height; y += 1) {
-      let sum = 0;
-      let count = 0;
-      for (let x = xMin; x < xMax; x += 1) {
-        const offset = (y * canvas.width + x) * 4;
-        const lum = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
-        sum += lum;
-        count += 1;
-      }
-      rowMeans.push(sum / Math.max(1, count));
-    }
-
-    let maxDelta = 0;
-    for (let i = 1; i < rowMeans.length; i += 1) {
-      const delta = Math.abs(rowMeans[i] - rowMeans[i - 1]);
-      if (delta > maxDelta) maxDelta = delta;
-    }
-    return Number(maxDelta.toFixed(2));
-  }, base64);
 }
 
 const chromePath = findChromeBinary();
@@ -426,6 +488,7 @@ try {
 
   const allFailures = [];
   const summaryRows = [];
+  const prefix = liveUrl ? 'live' : 'local';
 
   for (let vpIdx = 0; vpIdx < MOBILE_VIEWPORTS.length; vpIdx += 1) {
     const vp = MOBILE_VIEWPORTS[vpIdx];
@@ -441,44 +504,79 @@ try {
         const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
       }, stop);
-      await waitForSessionSettle(page, code);
+      await waitForStageSettle(page, code, false);
 
       const peekLabel = `${vp.width}x${vp.height} S${code} Peek`;
-      const peekAudit = await auditDomLayout(page, peekLabel, true);
+      const peekAudit = await auditDomAndPixels(page, peekLabel, true, idx === 0 || idx === 6 || idx === 11);
       allFailures.push(...peekAudit.failures);
 
-      let maxRowDelta = null;
-      if (idx === 0 || idx === 6) {
-        maxRowDelta = await measureUpperSeamDelta(
-          page,
-          vp,
-          peekAudit.headerBottom,
-          peekAudit.stageMinY ?? peekAudit.headerBottom + 16
-        );
-        if (maxRowDelta > 3.0) {
-          allFailures.push(`${peekLabel}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
-        }
-      }
-
       if (saveShotsDir && (idx === 0 || idx === 6)) {
-        const prefix = liveUrl ? 'live' : 'local';
         await page.screenshot({
           animations: 'disabled',
           path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}.png`)
         });
       }
+      if (saveShotsDir && idx === 11) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s12-peek.png`)
+        });
+      }
+
+      summaryRows.push({
+        vp: `${vp.width}x${vp.height}`,
+        session: `S${code}`,
+        state: 'Peek',
+        headerBottom: peekAudit.headerBottom,
+        sheetTop: peekAudit.sheetTop,
+        sheetHeight: peekAudit.sheetHeight,
+        objTopY: peekAudit.objTopY,
+        gapHdr: peekAudit.gapHdr,
+        objBottomY: peekAudit.objBottomY,
+        gapSheet: peekAudit.gapSheet,
+        stageMinY: peekAudit.stageMinY,
+        stageMaxY: peekAudit.stageMaxY,
+        maxRowDelta: peekAudit.maxRowDelta,
+        bladeGrid: peekAudit.bladeGrid
+      });
 
       await page.evaluate(() => {
         const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
         if (btn instanceof HTMLElement) btn.click();
       });
-      await waitDomCommit(page);
+      await waitForStageSettle(page, code, true);
+
       const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
-      const expAudit = await auditDomLayout(page, expLabel, false);
+      const expAudit = await auditDomAndPixels(page, expLabel, true, false);
       if (!expAudit.expanded) {
         allFailures.push(`${expLabel}: sheet did not enter expanded state`);
       }
       allFailures.push(...expAudit.failures);
+
+      if (saveShotsDir && idx === 11) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s12-expanded.png`)
+        });
+      }
+
+      summaryRows.push({
+        vp: `${vp.width}x${vp.height}`,
+        session: `S${code}`,
+        state: 'Expanded',
+        headerBottom: expAudit.headerBottom,
+        sheetTop: expAudit.sheetTop,
+        sheetHeight: expAudit.sheetHeight,
+        objTopY: expAudit.objTopY,
+        gapHdr: expAudit.gapHdr,
+        objBottomY: expAudit.objBottomY,
+        gapSheet: expAudit.gapSheet,
+        stageMinY: expAudit.stageMinY,
+        stageMaxY: expAudit.stageMaxY,
+        maxRowDelta: expAudit.maxRowDelta,
+        bladeGrid: expAudit.bladeGrid
+      });
+
       if (idx === SESSION_STOPS.length - 1) {
         await page.evaluate(() => {
           const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
@@ -486,19 +584,6 @@ try {
         });
         await waitDomCommit(page);
       }
-
-      summaryRows.push({
-        vp: `${vp.width}x${vp.height}`,
-        session: `S${code}`,
-        headerBottom: peekAudit.headerBottom,
-        stageMinY: peekAudit.stageMinY,
-        stageMaxY: peekAudit.stageMaxY,
-        sheetTop: peekAudit.sheetTop,
-        sheetHeight: peekAudit.sheetHeight,
-        expHeight: expAudit.sheetHeight,
-        maxRowDelta,
-        bladeGrid: peekAudit.bladeGrid
-      });
     }
 
     await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
@@ -506,7 +591,7 @@ try {
     for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
       await page.getByRole('tab', { name: tabName, exact: true }).click();
       await waitDomCommit(page);
-      const tabAudit = await auditDomLayout(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
+      const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false, false);
       allFailures.push(...tabAudit.failures);
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -522,7 +607,6 @@ try {
           window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
         })
     );
-    const prefix = liveUrl ? 'live' : 'local';
     await page.screenshot({
       animations: 'disabled',
       path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
@@ -546,8 +630,14 @@ try {
     0,
     ...summaryRows.map((row) => (typeof row.maxRowDelta === 'number' ? row.maxRowDelta : 0))
   );
+  const minGapHdr = Math.min(
+    ...summaryRows.map((row) => (typeof row.gapHdr === 'number' ? row.gapHdr : 999))
+  );
+  const minGapSheet = Math.min(
+    ...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999))
+  );
   console.log(
-    `verify-mobile-ui: PASS (2 viewports x 14 sessions Peek+Expanded + 3 dialog tabs = 62 checks, strict ±1px, 0 clipping/truncation, 0 3D overlap, maxUpperSeamDelta=${worstDelta})`
+    `verify-mobile-ui: PASS (56 Peek+Expanded pixel-verified 3D states + 6 dialog tabs = 62 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, maxUpperSeamDelta=${worstDelta})`
   );
 } finally {
   if (browser) {

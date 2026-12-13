@@ -94,8 +94,8 @@ export function App() {
     if (!headerRect || !sheetRect) {
       return;
     }
-    const nextTop = Math.round(headerRect.bottom + 12);
-    const nextBottom = Math.round(sheetRect.top - 12);
+    const nextTop = Math.round(headerRect.bottom + 16);
+    const nextBottom = Math.round(sheetRect.top - 16);
     if (
       spatialStore.mobileStageTopPx !== nextTop ||
       spatialStore.mobileStageBottomPx !== nextBottom
@@ -300,7 +300,7 @@ export function App() {
             className={cn(
               'pointer-events-auto w-full rounded-xl border border-white/12 bg-[#0A0B0E]/92 px-3.5 py-2.5 md:max-h-none md:w-[min(46vw,44rem)] md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 2xl:w-[min(44vw,52rem)]',
               mobileSheetExpanded
-                ? 'max-h-[48dvh] overflow-y-auto overscroll-contain'
+                ? 'max-h-[46dvh] overflow-y-auto overscroll-contain'
                 : 'overflow-hidden'
             )}
           >

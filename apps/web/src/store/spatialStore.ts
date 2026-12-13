@@ -38,6 +38,7 @@ export const spatialStore: SpatialState = {
   slabFan: 0,
   cartridgeSeat: 0,
   camLockClose: 0,
+  canopyLift: 0.16,
   manualExplode: null,
   xrayMode: false,
   reducedMotion: false,
