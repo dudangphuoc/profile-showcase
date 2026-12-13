@@ -73,7 +73,6 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
   addEmitterCard(envScene, 3.6, 1.8, [0.75, 0.78, 0.84], [0, 1.8, 6.2], [0, 0, 0]);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
   const renderTarget = pmrem.fromScene(envScene, 0.008);
   const envTexture = renderTarget.texture;
 

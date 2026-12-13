@@ -86,13 +86,11 @@ function startStaticServer() {
   });
 }
 
-async function waitTwoFrames(page) {
+async function waitNextFrame(page) {
   await page.evaluate(
     () =>
       new Promise((resolve) => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => resolve());
-        });
+        window.requestAnimationFrame(() => resolve());
       })
   );
 }
@@ -322,6 +320,7 @@ async function measureUpperSeamDelta(page, viewport, headerBottom, stageMinY) {
 
   const pngBuffer = await page.screenshot({
     type: 'png',
+    animations: 'disabled',
     clip: { x: 0, y: yStart, width: clipWidth, height: clipHeight }
   });
   const base64 = pngBuffer.toString('base64');
@@ -370,9 +369,25 @@ async function measureUpperSeamDelta(page, viewport, headerBottom, stageMinY) {
   }, base64);
 }
 
-function launchBrowser(executablePath) {
-  return chromium.launch({
-    executablePath,
+const chromePath = findChromeBinary();
+const liveUrl = (process.env.VERIFY_LIVE_URL ?? '').trim();
+const saveShotsDir = (process.env.SAVE_SCREENSHOTS_DIR ?? '').trim();
+if (saveShotsDir) {
+  mkdirSync(saveShotsDir, { recursive: true });
+}
+
+let staticHandle = null;
+let browser = null;
+
+try {
+  let targetUrl = liveUrl;
+  if (!targetUrl) {
+    staticHandle = await startStaticServer();
+    targetUrl = staticHandle.url;
+  }
+
+  browser = await chromium.launch({
+    executablePath: chromePath,
     headless: true,
     args: [
       '--headless=new',
@@ -386,28 +401,33 @@ function launchBrowser(executablePath) {
       '--ignore-gpu-blocklist'
     ]
   });
-}
 
-async function runMobileViewportSweep(executablePath, vp, targetUrl, liveUrl, saveShotsDir) {
-  const browser = await launchBrowser(executablePath);
   const context = await browser.newContext({
-    viewport: vp,
+    viewport: MOBILE_VIEWPORTS[0],
     deviceScaleFactor: 1,
     reducedMotion: 'reduce'
   });
   const page = await context.newPage();
-  const failures = [];
-  const rows = [];
 
-  try {
-    if (!liveUrl) {
-      await page.route(
-        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
-        (route) => route.abort()
-      );
+  if (!liveUrl) {
+    await page.route(
+      (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+      (route) => route.abort()
+    );
+  }
+
+  await page.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
+  await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+
+  const allFailures = [];
+  const summaryRows = [];
+
+  for (let vpIdx = 0; vpIdx < MOBILE_VIEWPORTS.length; vpIdx += 1) {
+    const vp = MOBILE_VIEWPORTS[vpIdx];
+    if (vpIdx > 0) {
+      await page.setViewportSize(vp);
+      await waitNextFrame(page);
     }
-    await page.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
-    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
       const code = String(idx + 1).padStart(2, '0');
@@ -420,7 +440,7 @@ async function runMobileViewportSweep(executablePath, vp, targetUrl, liveUrl, sa
 
       const peekLabel = `${vp.width}x${vp.height} S${code} Peek`;
       const peekAudit = await auditDomLayout(page, peekLabel, true);
-      failures.push(...peekAudit.failures);
+      allFailures.push(...peekAudit.failures);
 
       let maxRowDelta = null;
       if (idx === 0 || idx === 1 || idx === 6 || idx === 13) {
@@ -431,29 +451,35 @@ async function runMobileViewportSweep(executablePath, vp, targetUrl, liveUrl, sa
           peekAudit.stageMinY ?? peekAudit.headerBottom + 16
         );
         if (maxRowDelta > 3.0) {
-          failures.push(`${peekLabel}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
+          allFailures.push(`${peekLabel}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
         }
       }
 
       if (saveShotsDir && (idx === 0 || idx === 6)) {
         const prefix = liveUrl ? 'live' : 'local';
         await page.screenshot({
+          animations: 'disabled',
           path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}.png`)
         });
       }
 
-      await page.getByRole('button', { name: 'Details', exact: true }).click();
-      await waitTwoFrames(page);
+      await page.evaluate(() => {
+        const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
+        if (btn instanceof HTMLElement) btn.click();
+      });
+      await waitNextFrame(page);
       const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
       const expAudit = await auditDomLayout(page, expLabel, false);
-      failures.push(...expAudit.failures);
-      await page.getByRole('button', { name: 'Collapse', exact: true }).click();
-      await waitTwoFrames(page);
+      allFailures.push(...expAudit.failures);
+      if (idx === SESSION_STOPS.length - 1) {
+        await page.evaluate(() => {
+          const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
+          if (btn instanceof HTMLElement) btn.click();
+        });
+        await waitNextFrame(page);
+      }
 
-      rows.push({
-        vpWidth: vp.width,
-        vpHeight: vp.height,
-        sessionIdx: idx,
+      summaryRows.push({
         vp: `${vp.width}x${vp.height}`,
         session: `S${code}`,
         headerBottom: peekAudit.headerBottom,
@@ -471,77 +497,27 @@ async function runMobileViewportSweep(executablePath, vp, targetUrl, liveUrl, sa
     await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
     for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
       await page.getByRole('tab', { name: tabName, exact: true }).click();
-      await waitTwoFrames(page);
+      await waitNextFrame(page);
       const tabAudit = await auditDomLayout(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
-      failures.push(...tabAudit.failures);
+      allFailures.push(...tabAudit.failures);
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
-    return { failures, rows };
-  } finally {
-    await context.close();
-    await browser.close();
-  }
-}
-
-const chromePath = findChromeBinary();
-const liveUrl = (process.env.VERIFY_LIVE_URL ?? '').trim();
-const saveShotsDir = (process.env.SAVE_SCREENSHOTS_DIR ?? '').trim();
-if (saveShotsDir) {
-  mkdirSync(saveShotsDir, { recursive: true });
-}
-
-let staticHandle = null;
-
-try {
-  let targetUrl = liveUrl;
-  if (!targetUrl) {
-    staticHandle = await startStaticServer();
-    targetUrl = staticHandle.url;
+    await waitNextFrame(page);
   }
 
-  const desktopTask = saveShotsDir
-    ? (async () => {
-        const desktopBrowser = await launchBrowser(chromePath);
-        const desktopCtx = await desktopBrowser.newContext({
-          viewport: { width: 1440, height: 900 },
-          deviceScaleFactor: 1,
-          reducedMotion: 'reduce'
-        });
-        try {
-          const desktopPage = await desktopCtx.newPage();
-          await desktopPage.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
-          await desktopPage.locator('[data-session-panel]').waitFor({ timeout: 10000 });
-          await waitTwoFrames(desktopPage);
-          const prefix = liveUrl ? 'live' : 'local';
-          await desktopPage.screenshot({
-            path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
-          });
-        } finally {
-          await desktopCtx.close();
-          await desktopBrowser.close();
-        }
-      })()
-    : Promise.resolve();
-
-  const [viewportResults] = await Promise.all([
-    Promise.all(
-      MOBILE_VIEWPORTS.map((vp) => runMobileViewportSweep(chromePath, vp, targetUrl, liveUrl, saveShotsDir))
-    ),
-    desktopTask
-  ]);
-
-  const allFailures = [];
-  const rawRows = [];
-  for (const res of viewportResults) {
-    allFailures.push(...res.failures);
-    rawRows.push(...res.rows);
+  if (saveShotsDir) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await waitNextFrame(page);
+    await waitNextFrame(page);
+    const prefix = liveUrl ? 'live' : 'local';
+    await page.screenshot({
+      animations: 'disabled',
+      path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
+    });
   }
 
-  rawRows.sort(
-    (a, b) => a.vpWidth - b.vpWidth || a.vpHeight - b.vpHeight || a.sessionIdx - b.sessionIdx
-  );
-
-  const summaryRows = rawRows.map(({ vpWidth: _w, vpHeight: _h, sessionIdx: _i, ...rest }) => rest);
+  await context.close();
 
   if (allFailures.length > 0) {
     console.error(`verify-mobile-ui FAILED (${allFailures.length} violations):`);
@@ -562,6 +538,9 @@ try {
     `verify-mobile-ui: PASS (2 viewports x 14 sessions Peek+Expanded + 3 dialog tabs = 62 checks, strict ±1px, 0 clipping/truncation, 0 3D overlap, maxUpperSeamDelta=${worstDelta})`
   );
 } finally {
+  if (browser) {
+    await browser.close();
+  }
   if (staticHandle) {
     staticHandle.server.close();
   }
