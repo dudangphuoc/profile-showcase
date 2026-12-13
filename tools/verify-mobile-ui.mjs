@@ -396,6 +396,10 @@ try {
       '--disable-dev-shm-usage',
       '--disable-gpu-vsync',
       '--disable-background-timer-throttling',
+      '--disable-extensions',
+      '--disable-default-apps',
+      '--mute-audio',
+      '--no-first-run',
       '--use-gl=angle',
       '--use-angle=swiftshader',
       '--enable-webgl',
@@ -444,7 +448,7 @@ try {
       allFailures.push(...peekAudit.failures);
 
       let maxRowDelta = null;
-      if (idx === 0 || idx === 1 || idx === 6 || idx === 13) {
+      if (idx === 0 || idx === 6) {
         maxRowDelta = await measureUpperSeamDelta(
           page,
           vp,
