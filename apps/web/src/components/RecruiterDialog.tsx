@@ -199,8 +199,8 @@ export function RecruiterDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/80" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-40 flex max-h-[88dvh] w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0A0B0E] text-[#F3F4F6] shadow-2xl">
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-            <div>
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
+            <div className="min-w-0">
               <Dialog.Title className="font-display text-base font-semibold text-[#F3F4F6]">
                 Vu Vo Hoang
               </Dialog.Title>
@@ -210,7 +210,7 @@ export function RecruiterDialog({
             </div>
             <Dialog.Close
               aria-label="Close dialog"
-              className="rounded-md border border-white/10 p-1.5 text-[#9CA3AF] transition-colors duration-150 ease-out hover:border-white/25 hover:text-[#F3F4F6]"
+              className="shrink-0 rounded-md border border-white/10 p-1.5 text-[#9CA3AF] transition-colors duration-150 ease-out hover:border-white/25 hover:text-[#F3F4F6]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </Dialog.Close>
@@ -221,7 +221,7 @@ export function RecruiterDialog({
             onValueChange={(value) => onTabChange(value as DialogTabId)}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <Tabs.List className="grid grid-cols-3 gap-1 border-b border-white/10 bg-[#0E1015] px-5 py-2.5">
+            <Tabs.List className="grid grid-cols-3 gap-1 border-b border-white/10 bg-[#0E1015] px-4 py-2 sm:px-5 sm:py-2.5">
               {(
                 [
                   { id: 'ask', label: 'Ask' },
@@ -233,7 +233,7 @@ export function RecruiterDialog({
                   key={tab.id}
                   value={tab.id}
                   className={cn(
-                    'rounded-md px-3 py-2 text-xs font-semibold transition-colors duration-150 ease-out',
+                    'min-w-0 rounded-md px-2 py-2 text-center text-[11px] leading-tight font-semibold transition-colors duration-150 ease-out sm:px-3 sm:text-xs',
                     activeTab === tab.id
                       ? 'bg-[#F3F4F6] text-[#0A0B0E]'
                       : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
@@ -244,7 +244,7 @@ export function RecruiterDialog({
               ))}
             </Tabs.List>
 
-            <Tabs.Content value="ask" className="flex min-h-0 flex-1 flex-col p-5">
+            <Tabs.Content value="ask" className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap gap-1.5">
                 {CONVERSATION_SUGGESTIONS.map((prompt) => (
                   <button
@@ -254,7 +254,7 @@ export function RecruiterDialog({
                     onClick={() => {
                       void submitQuestion(prompt);
                     }}
-                    className="rounded-md border border-white/10 bg-[#14161C] px-3 py-1 text-xs text-[#D1D5DB] transition-colors duration-150 ease-out hover:border-[#D97706]/60 hover:text-[#F3F4F6] disabled:opacity-50"
+                    className="max-w-full rounded-md border border-white/10 bg-[#14161C] px-2.5 py-1 text-left text-xs whitespace-normal break-words text-[#D1D5DB] transition-colors duration-150 ease-out hover:border-[#D97706]/60 hover:text-[#F3F4F6] disabled:opacity-50 sm:px-3"
                   >
                     {prompt}
                   </button>
@@ -263,16 +263,16 @@ export function RecruiterDialog({
 
               <div
                 aria-live="polite"
-                className="flex-1 space-y-3 overflow-y-auto rounded-lg border border-white/10 bg-[#0E1015] p-4 min-h-48 max-h-72"
+                className="min-h-32 max-h-72 flex-1 space-y-3 overflow-y-auto rounded-lg border border-white/10 bg-[#0E1015] p-3 sm:min-h-48 sm:p-4"
               >
                 {messages.map((message) => (
                   <div
                     key={message.id}
                     className={cn(
-                      'rounded-lg px-3.5 py-2.5 text-sm leading-relaxed',
+                      'rounded-lg px-3 py-2 text-sm leading-relaxed break-words sm:px-3.5 sm:py-2.5',
                       message.role === 'user'
-                        ? 'ml-10 whitespace-pre-wrap border border-[#D97706]/40 bg-[#D97706]/10 text-[#F3F4F6]'
-                        : 'mr-6 border border-white/10 bg-[#14161C] text-[#D1D5DB]'
+                        ? 'ml-6 whitespace-pre-wrap border border-[#D97706]/40 bg-[#D97706]/10 text-[#F3F4F6] sm:ml-10'
+                        : 'mr-3 border border-white/10 bg-[#14161C] text-[#D1D5DB] sm:mr-6'
                     )}
                   >
                     {message.role === 'assistant' ? (
@@ -290,7 +290,7 @@ export function RecruiterDialog({
                 ))}
               </div>
 
-              <form onSubmit={handleAskSubmit} className="mt-4 flex gap-2">
+              <form onSubmit={handleAskSubmit} className="mt-3 flex min-w-0 gap-2 sm:mt-4">
                 <label htmlFor="dialog-ask-input" className="sr-only">
                   Ask a question
                 </label>
@@ -301,12 +301,12 @@ export function RecruiterDialog({
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="Ask about systems, scale, Node.js, Golang, or AI..."
                   maxLength={1200}
-                  className="flex-1 rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                  className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0E1015] px-3 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280] sm:px-3.5"
                 />
                 <button
                   type="submit"
                   disabled={asking || !question.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#F3F4F6] px-3.5 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-50 sm:px-4"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   Send
@@ -314,7 +314,7 @@ export function RecruiterDialog({
               </form>
             </Tabs.Content>
 
-            <Tabs.Content value="cv" className="overflow-y-auto p-5">
+            <Tabs.Content value="cv" className="min-w-0 overflow-y-auto p-4 sm:p-5">
               <p className="text-xs leading-relaxed text-[#9CA3AF]">
                 Share a role description to generate and download a focused 2-page A4 PDF résumé aligned with matching production systems and architecture.
               </p>
@@ -396,7 +396,7 @@ export function RecruiterDialog({
               </div>
             </Tabs.Content>
 
-            <Tabs.Content value="contact" className="overflow-y-auto p-5">
+            <Tabs.Content value="contact" className="min-w-0 overflow-y-auto p-4 sm:p-5">
               <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {['graiden.gr@gmail.com', 'profile@hexbox.vn'].map((email) => (
                   <button
@@ -405,16 +405,16 @@ export function RecruiterDialog({
                     onClick={() => {
                       void handleCopyEmail(email);
                     }}
-                    className="flex items-center justify-between rounded-md border border-white/10 bg-[#0E1015] px-3 py-2 font-mono-tech text-xs text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/25"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-white/10 bg-[#0E1015] px-3 py-2 font-mono-tech text-xs text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/25"
                   >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Mail className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-                      {email}
+                    <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                      <span className="min-w-0 break-all">{email}</span>
                     </span>
                     {copiedEmail === email ? (
-                      <Check className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
                     ) : (
-                      <Copy className="h-3.5 w-3.5 text-[#9CA3AF]" aria-hidden="true" />
+                      <Copy className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" aria-hidden="true" />
                     )}
                   </button>
                 ))}

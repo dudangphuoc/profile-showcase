@@ -70,7 +70,7 @@ export function ControlDock({
               <span className="font-semibold text-[#D97706]">
                 {current.code}/{String(SESSIONS.length).padStart(2, '0')}
               </span>
-              <span className="hidden max-w-24 truncate text-[#D1D5DB] min-[400px]:inline sm:max-w-none">
+              <span className="hidden text-[#D1D5DB] sm:inline">
                 · {current.shortLabel}
               </span>
             </div>

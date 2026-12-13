@@ -1,6 +1,6 @@
 import Lenis from 'lenis';
 import { ArrowDown, ArrowRight, ChevronDown, ChevronUp, Mail, MessageSquare } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
 import { LeaderLineOverlay } from './components/LeaderLineOverlay';
 import { RecruiterDialog } from './components/RecruiterDialog';
@@ -85,42 +85,46 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    const measureStage = () => {
-      if (window.innerWidth >= 768) {
-        return;
-      }
-      const headerRect = headerRef.current?.getBoundingClientRect();
-      const sheetRect = sheetRef.current?.getBoundingClientRect();
-      if (!headerRect || !sheetRect) {
-        return;
-      }
-      const nextTop = Math.round(headerRect.bottom + 12);
-      const nextBottom = Math.round(sheetRect.top - 12);
-      if (
-        spatialStore.mobileStageTopPx !== nextTop ||
-        spatialStore.mobileStageBottomPx !== nextBottom
-      ) {
-        spatialStore.mobileStageTopPx = nextTop;
-        spatialStore.mobileStageBottomPx = nextBottom;
-        spatialStore.requestRender();
-      }
-    };
+  const syncStageBounds = useCallback(() => {
+    if (window.innerWidth >= 768) {
+      return;
+    }
+    const headerRect = headerRef.current?.getBoundingClientRect();
+    const sheetRect = sheetRef.current?.getBoundingClientRect();
+    if (!headerRect || !sheetRect) {
+      return;
+    }
+    const nextTop = Math.round(headerRect.bottom + 12);
+    const nextBottom = Math.round(sheetRect.top - 12);
+    if (
+      spatialStore.mobileStageTopPx !== nextTop ||
+      spatialStore.mobileStageBottomPx !== nextBottom
+    ) {
+      spatialStore.mobileStageTopPx = nextTop;
+      spatialStore.mobileStageBottomPx = nextBottom;
+      spatialStore.requestRender();
+    }
+  }, []);
 
-    measureStage();
-    const observer = new ResizeObserver(measureStage);
+  useLayoutEffect(() => {
+    syncStageBounds();
+  }, [activeSession, mobileSheetExpanded, syncStageBounds]);
+
+  useEffect(() => {
+    syncStageBounds();
+    const observer = new ResizeObserver(syncStageBounds);
     if (headerRef.current) {
       observer.observe(headerRef.current);
     }
     if (sheetRef.current) {
       observer.observe(sheetRef.current);
     }
-    window.addEventListener('resize', measureStage, { passive: true });
+    window.addEventListener('resize', syncStageBounds, { passive: true });
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', measureStage);
+      window.removeEventListener('resize', syncStageBounds);
     };
-  }, [activeSession, mobileSheetExpanded]);
+  }, [activeSession, mobileSheetExpanded, syncStageBounds]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -296,7 +300,7 @@ export function App() {
             className={cn(
               'pointer-events-auto w-full rounded-xl border border-white/12 bg-[#0A0B0E]/92 px-3.5 py-2.5 md:max-h-none md:w-[min(46vw,44rem)] md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 2xl:w-[min(44vw,52rem)]',
               mobileSheetExpanded
-                ? 'max-h-[55dvh] overflow-y-auto overscroll-contain'
+                ? 'max-h-[48dvh] overflow-y-auto overscroll-contain'
                 : 'overflow-hidden'
             )}
           >
@@ -309,15 +313,12 @@ export function App() {
               <span className="h-1 w-8 rounded-full bg-white/25" aria-hidden="true" />
             </button>
 
-            <div className="flex items-center justify-between gap-2 font-mono-tech text-[10px] tracking-[0.14em] text-[#9CA3AF] uppercase md:gap-4 md:border-t md:border-white/15 md:pt-3 md:text-[11px] md:tracking-[0.16em]">
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-[#D97706] md:gap-2">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D97706]" aria-hidden="true" />
-                <span className="truncate">{currentSession.tierTag}</span>
-                <span className="shrink-0 text-[#9CA3AF] md:hidden">
-                  · {currentSession.code}/{String(SESSIONS.length).padStart(2, '0')}
-                </span>
+            <div className="flex items-start justify-between gap-2 font-mono-tech text-[#9CA3AF] uppercase md:items-center md:gap-4 md:border-t md:border-white/15 md:pt-3">
+              <span className="inline-flex min-w-0 flex-1 items-start gap-1.5 text-[9.5px] leading-snug tracking-[0.08em] break-words text-[#D97706] sm:text-[10px] sm:tracking-[0.13em] md:items-center md:gap-2 md:text-[11px] md:tracking-[0.16em]">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D97706] md:mt-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">{currentSession.tierTag}</span>
               </span>
-              <span className="hidden md:inline">
+              <span className="hidden shrink-0 text-[11px] tracking-[0.16em] md:inline">
                 {currentSession.code}/{String(SESSIONS.length).padStart(2, '0')}
               </span>
               <button
@@ -339,10 +340,10 @@ export function App() {
               <h1
                 data-session-title
                 className={cn(
-                  'font-display font-bold tracking-[-0.025em] text-[#F3F4F6] md:mt-3 md:line-clamp-none md:text-[clamp(1.8rem,2.45vw,3.25rem)] md:leading-[1.08]',
+                  'font-display font-bold tracking-[-0.025em] break-words text-[#F3F4F6] md:mt-3 md:text-[clamp(1.8rem,2.45vw,3.25rem)] md:leading-[1.08]',
                   mobileSheetExpanded
                     ? 'mt-2 text-xl leading-[1.15]'
-                    : 'mt-1.5 line-clamp-1 text-[1.05rem] leading-tight'
+                    : 'mt-1 text-[0.95rem] leading-[1.18] sm:text-[1.02rem]'
                 )}
               >
                 {currentSession.title}
@@ -351,10 +352,10 @@ export function App() {
               <h2
                 data-session-title
                 className={cn(
-                  'font-display font-bold tracking-[-0.025em] text-[#F3F4F6] md:mt-3 md:line-clamp-none md:text-[clamp(1.8rem,2.45vw,3.25rem)] md:leading-[1.08]',
+                  'font-display font-bold tracking-[-0.025em] break-words text-[#F3F4F6] md:mt-3 md:text-[clamp(1.8rem,2.45vw,3.25rem)] md:leading-[1.08]',
                   mobileSheetExpanded
                     ? 'mt-2 text-xl leading-[1.15]'
-                    : 'mt-1.5 line-clamp-1 text-[1.05rem] leading-tight'
+                    : 'mt-1 text-[0.95rem] leading-[1.18] sm:text-[1.02rem]'
                 )}
               >
                 {currentSession.title}
@@ -433,16 +434,20 @@ export function App() {
             )}
 
             {inBladeSession && (
-              <div className="no-scrollbar mt-2.5 flex flex-nowrap gap-1.5 overflow-x-auto md:mt-5 md:flex-wrap md:gap-2 md:overflow-visible">
+              <div
+                data-blade-switcher
+                className="mt-2 grid grid-cols-2 gap-1.5 md:mt-5 md:flex md:flex-wrap md:gap-2"
+              >
                 {RUNTIME_BLADES.map((blade) => {
                   const selected = currentSession.bladeId === blade.id;
                   return (
                     <button
                       key={blade.id}
                       type="button"
+                      data-blade-button={blade.id}
                       onClick={() => handleSelectBladeSession(blade.id)}
                       className={cn(
-                        'shrink-0 rounded-md border px-2.5 py-1.5 font-mono-tech text-[11px] font-medium transition-colors duration-150 ease-out md:px-3',
+                        'inline-flex w-full items-center justify-center rounded-md border px-2 py-1.5 text-center font-mono-tech text-[10.5px] leading-tight font-medium transition-colors duration-150 ease-out sm:text-[11px] md:w-auto md:px-3',
                         selected
                           ? 'border-[#D97706] bg-[#D97706]/15 text-[#F3F4F6]'
                           : 'border-white/12 bg-[#14161C]/70 text-[#9CA3AF] hover:border-white/30 hover:text-[#F3F4F6]'
@@ -465,21 +470,21 @@ export function App() {
                 >
                   <a
                     href="mailto:graiden.gr@gmail.com"
-                    className="flex items-center justify-between rounded-md border border-white/15 bg-[#14161C]/80 px-3.5 py-2 font-mono-tech text-xs text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-white/15 bg-[#14161C]/80 px-3 py-2 font-mono-tech text-[11px] text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30 sm:px-3.5 sm:text-xs"
                   >
-                    <span>graiden.gr@gmail.com</span>
-                    <Mail className="ml-2 h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                    <span className="min-w-0 break-all">graiden.gr@gmail.com</span>
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
                   </a>
                   <a
                     href="mailto:profile@hexbox.vn"
-                    className="flex items-center justify-between rounded-md border border-white/15 bg-[#14161C]/80 px-3.5 py-2 font-mono-tech text-xs text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-white/15 bg-[#14161C]/80 px-3 py-2 font-mono-tech text-[11px] text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30 sm:px-3.5 sm:text-xs"
                   >
-                    <span>profile@hexbox.vn</span>
-                    <Mail className="ml-2 h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                    <span className="min-w-0 break-all">profile@hexbox.vn</span>
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
                   </a>
                 </div>
 
-                <div className="flex flex-nowrap gap-2 md:flex-wrap md:gap-2.5">
+                <div className="flex flex-wrap gap-2 md:gap-2.5">
                   <button
                     type="button"
                     onClick={() => handleOpenDialog('ask')}

@@ -12,7 +12,11 @@ import type { LeaderAnchorData } from '../types/LeaderAnchorData';
 import type { RuntimePrismId } from '../types/RuntimePrismId';
 import type { StackSceneProps } from '../types/StackSceneProps';
 import { buildStudioEnvironment } from './core/buildStudioEnvironment';
-import { createFloorContactShadowMap, createStudioTileMap } from './core/canvasTextures';
+import {
+  createFloorContactShadowMap,
+  createFloorRadialAlphaMap,
+  createStudioTileMap
+} from './core/canvasTextures';
 import { createMaterialSet } from './core/materials';
 import { Tier1EdgeMeshChassis } from './layers/Tier1EdgeMeshChassis';
 import { Tier2PolyglotPersistence } from './layers/Tier2PolyglotPersistence';
@@ -86,6 +90,7 @@ function StackRigAndAssembly({
   const studio = useMemo(() => buildStudioEnvironment(gl), [gl]);
   const materials = useMemo(() => createMaterialSet(studio.envTexture), [studio.envTexture]);
   const floorTileMap = useMemo(() => createStudioTileMap(), []);
+  const floorAlphaMap = useMemo(() => createFloorRadialAlphaMap(), []);
   const floorShadowMap = useMemo(() => createFloorContactShadowMap(), []);
 
   useLayoutEffect(() => {
@@ -115,10 +120,11 @@ function StackRigAndAssembly({
       scene.environment = null;
       materials.dispose();
       floorTileMap.dispose();
+      floorAlphaMap.dispose();
       floorShadowMap.dispose();
       studio.dispose();
     };
-  }, [floorShadowMap, floorTileMap, invalidate, materials, scene, studio]);
+  }, [floorAlphaMap, floorShadowMap, floorTileMap, invalidate, materials, scene, studio]);
 
   useEffect(() => {
     invalidate();
@@ -735,10 +741,13 @@ function StackRigAndAssembly({
         <planeGeometry args={[28, 28]} />
         <meshStandardMaterial
           map={floorTileMap}
-          roughness={0.82}
-          metalness={0.18}
+          alphaMap={floorAlphaMap}
+          transparent
+          depthWrite={false}
+          roughness={0.86}
+          metalness={0.12}
           envMap={studio.envTexture}
-          envMapIntensity={0.35}
+          envMapIntensity={0.2}
         />
       </mesh>
 
@@ -859,7 +868,7 @@ export function ArchitectureStackScene({
       </Canvas>
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_75%_at_50%_50%,transparent_48%,rgba(4,5,8,0.58)_100%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_75%_at_50%_50%,transparent_48%,rgba(10,11,14,0.32)_100%)]"
       />
     </div>
   );

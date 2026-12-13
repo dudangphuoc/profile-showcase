@@ -234,7 +234,7 @@ export function createStudioTileMap(): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = makeCanvas(size, size);
 
-  ctx.fillStyle = '#0b0c10';
+  ctx.fillStyle = '#0A0B0E';
   ctx.fillRect(0, 0, size, size);
 
   const tiles = 4;
@@ -242,13 +242,13 @@ export function createStudioTileMap(): THREE.CanvasTexture {
 
   for (let x = 0; x < tiles; x += 1) {
     for (let y = 0; y < tiles; y += 1) {
-      const shade = (x + y) % 2 === 0 ? '#0c0e13' : '#0b0c11';
+      const shade = (x + y) % 2 === 0 ? '#0C0E13' : '#0A0B0E';
       ctx.fillStyle = shade;
       ctx.fillRect(x * step + 1, y * step + 1, step - 2, step - 2);
     }
   }
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.032)';
   ctx.lineWidth = 1;
   for (let i = 0; i <= tiles; i += 1) {
     const pos = i * step;
@@ -262,17 +262,17 @@ export function createStudioTileMap(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.lineWidth = 1.1;
   for (let x = 0; x <= tiles; x += 1) {
     for (let y = 0; y <= tiles; y += 1) {
       const cx = x * step;
       const cy = y * step;
       ctx.beginPath();
-      ctx.moveTo(cx - 5, cy);
-      ctx.lineTo(cx + 5, cy);
-      ctx.moveTo(cx, cy - 5);
-      ctx.lineTo(cx, cy + 5);
+      ctx.moveTo(cx - 4, cy);
+      ctx.lineTo(cx + 4, cy);
+      ctx.moveTo(cx, cy - 4);
+      ctx.lineTo(cx, cy + 4);
       ctx.stroke();
     }
   }
@@ -283,6 +283,30 @@ export function createStudioTileMap(): THREE.CanvasTexture {
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(9, 9);
   texture.anisotropy = 2;
+  return texture;
+}
+
+export function createFloorRadialAlphaMap(): THREE.CanvasTexture {
+  const size = 512;
+  const [canvas, ctx] = makeCanvas(size, size);
+  ctx.fillStyle = 'rgb(0, 0, 0)';
+  ctx.fillRect(0, 0, size, size);
+
+  const half = size * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, 'rgb(255, 255, 255)');
+  grad.addColorStop(0.36, 'rgb(255, 255, 255)');
+  grad.addColorStop(0.6, 'rgb(88, 88, 88)');
+  grad.addColorStop(0.78, 'rgb(0, 0, 0)');
+  grad.addColorStop(1, 'rgb(0, 0, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.repeat.set(1, 1);
   return texture;
 }
 
