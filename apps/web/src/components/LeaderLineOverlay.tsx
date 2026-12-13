@@ -10,9 +10,6 @@ export function LeaderLineOverlay() {
   const codeRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const titleRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const detailRefs = useRef<Array<HTMLSpanElement | null>>([]);
-  const mobileChipRef = useRef<HTMLDivElement | null>(null);
-  const mobileCodeRef = useRef<HTMLSpanElement | null>(null);
-  const mobileLabelRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     const syncOverlay = () => {
@@ -21,18 +18,6 @@ export function LeaderLineOverlay() {
       const leaders = spatialStore.leaders.filter((item) => item.visible);
 
       if (width < 768) {
-        const primary = leaders.find((item) => item.active) ?? leaders[0];
-        if (mobileChipRef.current) {
-          mobileChipRef.current.style.opacity = primary ? '1' : '0';
-        }
-        if (primary) {
-          if (mobileCodeRef.current && mobileCodeRef.current.textContent !== primary.code) {
-            mobileCodeRef.current.textContent = primary.code;
-          }
-          if (mobileLabelRef.current && mobileLabelRef.current.textContent !== primary.label) {
-            mobileLabelRef.current.textContent = primary.label;
-          }
-        }
         return;
       }
 
@@ -170,19 +155,6 @@ export function LeaderLineOverlay() {
             />
           </div>
         ))}
-      </div>
-
-      <div
-        ref={mobileChipRef}
-        aria-hidden="true"
-        style={{ opacity: 0 }}
-        className="pointer-events-none fixed top-16 right-5 z-10 inline-flex items-center gap-2 rounded-md border border-white/10 bg-[#0A0B0E]/88 px-2.5 py-1 md:hidden"
-      >
-        <span
-          ref={mobileCodeRef}
-          className="font-mono-tech text-[10px] font-semibold text-[#D97706]"
-        />
-        <span ref={mobileLabelRef} className="text-[11px] font-medium text-[#F3F4F6]" />
       </div>
     </>
   );

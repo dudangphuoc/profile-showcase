@@ -56,6 +56,15 @@ p {
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,

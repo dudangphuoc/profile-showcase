@@ -41,10 +41,16 @@ export const spatialStore: SpatialState = {
   manualExplode: null,
   xrayMode: false,
   reducedMotion: false,
+  mobileStageTopPx: 68,
+  mobileStageBottomPx: 580,
+  mobileBoundsPx: null,
+  userYaw: 0,
+  targetYaw: 0,
   lenis: null,
   leaders: [],
   requestRender: () => {},
-  notifyLeaders: () => {}
+  notifyLeaders: () => {},
+  onCanvasInteract: () => {}
 };
 
 export function resolveSessionFromProgress(progress: number): number {

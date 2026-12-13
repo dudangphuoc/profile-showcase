@@ -16,10 +16,10 @@ export function ControlDock({
   return (
     <nav
       aria-label="Architecture stack session controls"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 safe-bottom px-5 sm:px-10 lg:px-14 xl:px-20 2xl:px-28"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 safe-bottom px-4 sm:px-10 lg:px-14 xl:px-20 2xl:px-28"
     >
       <div className="flex w-full items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#0A0B0E]/92 px-2.5 py-1.5">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 rounded-lg border border-white/10 bg-[#0A0B0E]/92 px-2 py-1.5 sm:gap-2 sm:px-2.5">
           <div className="flex items-center gap-1 md:hidden">
             <button
               type="button"
@@ -70,7 +70,7 @@ export function ControlDock({
               <span className="font-semibold text-[#D97706]">
                 {current.code}/{String(SESSIONS.length).padStart(2, '0')}
               </span>
-              <span className="max-w-24 truncate text-[#D1D5DB] sm:max-w-none">
+              <span className="hidden max-w-24 truncate text-[#D1D5DB] min-[400px]:inline sm:max-w-none">
                 · {current.shortLabel}
               </span>
             </div>

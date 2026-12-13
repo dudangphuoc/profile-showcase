@@ -1,5 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import * as THREE from 'three';
 import { RUNTIME_BLADES, SESSIONS } from '../data/showcaseData';
 import {
@@ -41,15 +42,19 @@ const EXPLODED_Y = {
   t7: 1.72
 };
 
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
 function smoothStep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
 
 function StackRigAndAssembly({
-  onSelectBladeSession
+  onSelectBladeSession,
+  stageContainerRef
 }: {
   onSelectBladeSession: (id: RuntimePrismId) => void;
+  stageContainerRef: RefObject<HTMLDivElement | null>;
 }) {
   const { gl, scene, camera, size, invalidate } = useThree();
   const stackRootRef = useRef<THREE.Group | null>(null);
@@ -66,6 +71,17 @@ function StackRigAndAssembly({
   const desiredCamRef = useRef(new THREE.Vector3(4.35, 2.35, 5.15));
   const desiredLookRef = useRef(new THREE.Vector3(-0.42, 0.44, 0));
   const projVecRef = useRef(new THREE.Vector3());
+  const dirVecRef = useRef(new THREE.Vector3());
+  const forwardVecRef = useRef(new THREE.Vector3());
+  const rightVecRef = useRef(new THREE.Vector3());
+  const upVecRef = useRef(new THREE.Vector3());
+  const relVecRef = useRef(new THREE.Vector3());
+
+  const smoothedViewOffsetYRef = useRef(0);
+  const appliedViewOffsetYRef = useRef(Number.NaN);
+  const appliedViewWidthRef = useRef(0);
+  const appliedViewHeightRef = useRef(0);
+  const hasViewOffsetRef = useRef(false);
 
   const studio = useMemo(() => buildStudioEnvironment(gl), [gl]);
   const materials = useMemo(() => createMaterialSet(studio.envTexture), [studio.envTexture]);
@@ -113,9 +129,9 @@ function StackRigAndAssembly({
     const alpha = 1 - Math.exp(-15 * dt);
     let moving = false;
 
-    const trackLerp = (current: number, target: number, factor: number): number => {
+    const trackLerp = (current: number, target: number, factor: number, epsilon = 0.003): number => {
       const diff = Math.abs(target - current);
-      if (diff < 0.003) {
+      if (diff < epsilon) {
         return target;
       }
       moving = true;
@@ -294,6 +310,17 @@ function StackRigAndAssembly({
       targetCamLockClose = smoothStep(0.935, 0.97, p);
     }
 
+    const liftParked = (targetY: number): number =>
+      isMobile && targetY > 1.9 ? targetY + 2.2 : targetY;
+
+    const finalY1 = liftParked(y1);
+    const finalY2 = liftParked(y2);
+    const finalY3 = liftParked(y3);
+    const finalY4 = liftParked(y4);
+    const finalY5 = liftParked(y5);
+    const finalY6 = liftParked(y6);
+    const finalY7 = liftParked(y7);
+
     const activeBlade =
       manualExplode !== null && manualExplode > 0.01
         ? 'dotnet'
@@ -311,13 +338,19 @@ function StackRigAndAssembly({
     spatialStore.cartridgeSeat = trackLerp(spatialStore.cartridgeSeat, targetCartridgeSeat, alpha);
     spatialStore.camLockClose = trackLerp(spatialStore.camLockClose, targetCamLockClose, alpha);
 
-    if (t1Ref.current) t1Ref.current.position.y = trackLerp(t1Ref.current.position.y, y1, alpha);
-    if (t2Ref.current) t2Ref.current.position.y = trackLerp(t2Ref.current.position.y, y2, alpha);
-    if (t3Ref.current) t3Ref.current.position.y = trackLerp(t3Ref.current.position.y, y3, alpha);
-    if (t4Ref.current) t4Ref.current.position.y = trackLerp(t4Ref.current.position.y, y4, alpha);
-    if (t5Ref.current) t5Ref.current.position.y = trackLerp(t5Ref.current.position.y, y5, alpha);
-    if (t6Ref.current) t6Ref.current.position.y = trackLerp(t6Ref.current.position.y, y6, alpha);
-    if (t7Ref.current) t7Ref.current.position.y = trackLerp(t7Ref.current.position.y, y7, alpha);
+    if (t1Ref.current) t1Ref.current.position.y = trackLerp(t1Ref.current.position.y, finalY1, alpha);
+    if (t2Ref.current) t2Ref.current.position.y = trackLerp(t2Ref.current.position.y, finalY2, alpha);
+    if (t3Ref.current) t3Ref.current.position.y = trackLerp(t3Ref.current.position.y, finalY3, alpha);
+    if (t4Ref.current) t4Ref.current.position.y = trackLerp(t4Ref.current.position.y, finalY4, alpha);
+    if (t5Ref.current) t5Ref.current.position.y = trackLerp(t5Ref.current.position.y, finalY5, alpha);
+    if (t6Ref.current) t6Ref.current.position.y = trackLerp(t6Ref.current.position.y, finalY6, alpha);
+    if (t7Ref.current) t7Ref.current.position.y = trackLerp(t7Ref.current.position.y, finalY7, alpha);
+
+    const targetYaw = isMobile ? spatialStore.targetYaw : 0;
+    spatialStore.userYaw = trackLerp(spatialStore.userYaw, targetYaw, alpha);
+    if (stackRootRef.current) {
+      stackRootRef.current.rotation.y = spatialStore.userYaw;
+    }
 
     const mobileZoom = isMobile ? 1.55 : 0;
     const aspect = size.width / Math.max(1, size.height);
@@ -350,8 +383,12 @@ function StackRigAndAssembly({
     } else if (sessionIndex >= 6 && sessionIndex <= 9) {
       const bladeSpec = RUNTIME_BLADES[sessionIndex - 6] ?? RUNTIME_BLADES[0];
       const bx = bladeSpec?.xOffset ?? 0;
-      desiredCamRef.current.set(bx + 1.48, 1.08, 2.24 + mobileZoom * 0.8);
-      desiredLookRef.current.set(bx + bladeShift, 0.24, 0.22);
+      desiredCamRef.current.set(
+        isMobile ? bx * 0.35 + 1.85 : bx + 1.48,
+        1.08,
+        2.24 + mobileZoom * 0.8
+      );
+      desiredLookRef.current.set(isMobile ? bx * 0.2 : bx + bladeShift, 0.24, isMobile ? 0.08 : 0.22);
     } else if (sessionIndex === 10) {
       desiredCamRef.current.set(2.42, 1.66, 2.54 + mobileZoom * 0.8);
       desiredLookRef.current.set(closeShift, 0.38, 0);
@@ -366,6 +403,141 @@ function StackRigAndAssembly({
       desiredLookRef.current.set(wideShift * 0.78, -0.26, 0);
     }
 
+    let onStageMinY = -0.92;
+    let onStageMaxY = 1.96;
+    let halfSpanXZ = 1.48;
+
+    if (isMobile && camera instanceof THREE.PerspectiveCamera) {
+      if (manualExplode !== null && manualExplode > 0.01) {
+        onStageMinY = -0.92;
+        onStageMaxY = 1.96;
+        halfSpanXZ = 1.48;
+      } else if (sessionIndex === 0) {
+        onStageMinY = -0.92;
+        onStageMaxY = 1.96;
+        halfSpanXZ = 1.48;
+      } else if (sessionIndex === 1) {
+        onStageMinY = -0.92;
+        onStageMaxY = -0.42;
+        halfSpanXZ = 1.15;
+      } else if (sessionIndex === 2 || sessionIndex === 3) {
+        onStageMinY = -0.92;
+        onStageMaxY = y2 + 0.28;
+        halfSpanXZ = 1.18;
+      } else if (sessionIndex === 4) {
+        onStageMinY = -0.92;
+        onStageMaxY = y3 + 0.28;
+        halfSpanXZ = 1.18;
+      } else if (sessionIndex === 5) {
+        onStageMinY = -0.92;
+        onStageMaxY = y4 + 0.34;
+        halfSpanXZ = 1.22;
+      } else if (sessionIndex >= 6 && sessionIndex <= 9) {
+        onStageMinY = -0.92;
+        onStageMaxY = y5 + 0.58;
+        halfSpanXZ = 1.32;
+      } else if (sessionIndex === 10) {
+        onStageMinY = -0.92;
+        onStageMaxY = y6 + 0.38;
+        halfSpanXZ = 1.24;
+      } else {
+        onStageMinY = -0.92;
+        onStageMaxY = Math.max(y7 + 0.38, 0.62);
+        halfSpanXZ = 1.22;
+      }
+
+      desiredLookRef.current.y = (onStageMinY + onStageMaxY) * 0.5;
+
+      const stageTop = spatialStore.mobileStageTopPx;
+      const stageBottom = Math.max(stageTop + 140, spatialStore.mobileStageBottomPx);
+      const stageHeight = stageBottom - stageTop;
+      const stageWidth = Math.max(160, size.width - 24);
+      const stageCenterY = (stageTop + stageBottom) * 0.5;
+
+      dirVecRef.current.subVectors(desiredCamRef.current, desiredLookRef.current);
+      const baseDist = Math.max(0.5, dirVecRef.current.length());
+      dirVecRef.current.divideScalar(baseDist);
+
+      forwardVecRef.current.copy(dirVecRef.current).negate();
+      rightVecRef.current.crossVectors(forwardVecRef.current, WORLD_UP).normalize();
+      upVecRef.current.crossVectors(rightVecRef.current, forwardVecRef.current).normalize();
+
+      const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const tanHalfH = tanHalfV * aspect;
+      const padding = 1.15;
+      const maxNdcHalfX = Math.max(0.15, (stageWidth / Math.max(1, size.width)) / padding);
+      const maxNdcHalfY = Math.max(0.15, (stageHeight / Math.max(1, size.height)) / padding);
+
+      let requiredDist = baseDist;
+      const cosYaw = Math.cos(spatialStore.userYaw);
+      const sinYaw = Math.sin(spatialStore.userYaw);
+
+      for (const sx of [-halfSpanXZ, halfSpanXZ]) {
+        for (const sy of [onStageMinY, onStageMaxY]) {
+          for (const sz of [-halfSpanXZ, halfSpanXZ]) {
+            const wx = sx * cosYaw + sz * sinYaw;
+            const wz = -sx * sinYaw + sz * cosYaw;
+            relVecRef.current.set(
+              wx - desiredLookRef.current.x,
+              sy - desiredLookRef.current.y,
+              wz - desiredLookRef.current.z
+            );
+            const alongDir = relVecRef.current.dot(dirVecRef.current);
+            const rx = Math.abs(relVecRef.current.dot(rightVecRef.current));
+            const ry = Math.abs(relVecRef.current.dot(upVecRef.current));
+            const reqX = alongDir + rx / (tanHalfH * maxNdcHalfX);
+            const reqY = alongDir + ry / (tanHalfV * maxNdcHalfY);
+            if (reqX > requiredDist) requiredDist = reqX;
+            if (reqY > requiredDist) requiredDist = reqY;
+          }
+        }
+      }
+
+      desiredCamRef.current
+        .copy(desiredLookRef.current)
+        .addScaledVector(dirVecRef.current, requiredDist);
+
+      const targetViewOffsetY = size.height * 0.5 - stageCenterY;
+      if (!hasViewOffsetRef.current) {
+        smoothedViewOffsetYRef.current = targetViewOffsetY;
+      } else {
+        smoothedViewOffsetYRef.current = trackLerp(
+          smoothedViewOffsetYRef.current,
+          targetViewOffsetY,
+          alpha,
+          0.15
+        );
+      }
+
+      const needsProjectionUpdate =
+        !hasViewOffsetRef.current ||
+        Math.abs(appliedViewOffsetYRef.current - smoothedViewOffsetYRef.current) > 0.15 ||
+        appliedViewWidthRef.current !== size.width ||
+        appliedViewHeightRef.current !== size.height;
+
+      if (needsProjectionUpdate) {
+        camera.setViewOffset(
+          size.width,
+          size.height,
+          0,
+          smoothedViewOffsetYRef.current,
+          size.width,
+          size.height
+        );
+        camera.updateProjectionMatrix();
+        appliedViewOffsetYRef.current = smoothedViewOffsetYRef.current;
+        appliedViewWidthRef.current = size.width;
+        appliedViewHeightRef.current = size.height;
+        hasViewOffsetRef.current = true;
+      }
+    } else if (camera instanceof THREE.PerspectiveCamera && hasViewOffsetRef.current) {
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+      hasViewOffsetRef.current = false;
+      appliedViewOffsetYRef.current = Number.NaN;
+      smoothedViewOffsetYRef.current = 0;
+    }
+
     camera.position.x = trackLerp(camera.position.x, desiredCamRef.current.x, alpha);
     camera.position.y = trackLerp(camera.position.y, desiredCamRef.current.y, alpha);
     camera.position.z = trackLerp(camera.position.z, desiredCamRef.current.z, alpha);
@@ -374,6 +546,7 @@ function StackRigAndAssembly({
     smoothedLookRef.current.y = trackLerp(smoothedLookRef.current.y, desiredLookRef.current.y, alpha);
     smoothedLookRef.current.z = trackLerp(smoothedLookRef.current.z, desiredLookRef.current.z, alpha);
     camera.lookAt(smoothedLookRef.current);
+    camera.updateMatrixWorld();
 
     if (stackRootRef.current) {
       stackRootRef.current.updateMatrixWorld(true);
@@ -389,6 +562,52 @@ function StackRigAndAssembly({
       const sy = (-projVecRef.current.y * 0.5 + 0.5) * size.height;
       return [sx, sy];
     };
+
+    if (isMobile) {
+      let minX = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+
+      for (const sx of [-halfSpanXZ, halfSpanXZ]) {
+        for (const sy of [onStageMinY, onStageMaxY]) {
+          for (const sz of [-halfSpanXZ, halfSpanXZ]) {
+            const [px, py] = projectToScreen(sx, sy, sz);
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+        }
+      }
+
+      const bounds = {
+        minX: Math.round(minX),
+        maxX: Math.round(maxX),
+        minY: Math.round(minY),
+        maxY: Math.round(maxY)
+      };
+      spatialStore.mobileBoundsPx = bounds;
+
+      const el = stageContainerRef.current;
+      if (el) {
+        el.dataset.stageMinX = String(bounds.minX);
+        el.dataset.stageMaxX = String(bounds.maxX);
+        el.dataset.stageMinY = String(bounds.minY);
+        el.dataset.stageMaxY = String(bounds.maxY);
+        el.dataset.viewOffsetY = String(Math.round(smoothedViewOffsetYRef.current));
+      }
+    } else if (spatialStore.mobileBoundsPx !== null) {
+      spatialStore.mobileBoundsPx = null;
+      const el = stageContainerRef.current;
+      if (el) {
+        delete el.dataset.stageMinX;
+        delete el.dataset.stageMaxX;
+        delete el.dataset.stageMinY;
+        delete el.dataset.stageMaxY;
+        delete el.dataset.viewOffsetY;
+      }
+    }
 
     const currentSession = SESSIONS[sessionIndex] ?? SESSIONS[0];
     const nextLeaders: LeaderAnchorData[] = [];
@@ -506,7 +725,7 @@ function StackRigAndAssembly({
   return (
     <>
       <color attach="background" args={['#0A0B0E']} />
-      <fog attach="fog" args={['#0A0B0E', 10, 24]} />
+      <fog attach="fog" args={['#0A0B0E', 14, 34]} />
 
       <directionalLight position={[-5, 7, 5]} intensity={2.45} color="#fff6eb" />
       <directionalLight position={[5.5, 3.2, 2.5]} intensity={0.85} color="#cbd5e1" />
@@ -559,11 +778,66 @@ export function ArchitectureStackScene({
   isDocumentVisible,
   onSelectBladeSession
 }: StackSceneProps) {
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    draggingYaw: boolean;
+  } | null>(null);
+
   const rootTarget =
     typeof document !== 'undefined' ? (document.getElementById('root') ?? undefined) : undefined;
 
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (window.innerWidth >= 768) {
+      return;
+    }
+    spatialStore.onCanvasInteract();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      draggingYaw: false
+    };
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || window.innerWidth >= 768) {
+      return;
+    }
+    const totalDx = Math.abs(event.clientX - drag.startX);
+    const totalDy = Math.abs(event.clientY - drag.startY);
+    if (!drag.draggingYaw && totalDx > 6 && totalDx > totalDy) {
+      drag.draggingYaw = true;
+    }
+    if (drag.draggingYaw) {
+      const dx = event.clientX - drag.lastX;
+      drag.lastX = event.clientX;
+      spatialStore.targetYaw += dx * 0.008;
+      spatialStore.requestRender();
+    }
+  };
+
+  const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current && dragRef.current.pointerId === event.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-0 h-dvh w-full">
+    <div
+      ref={stageContainerRef}
+      data-stage-canvas
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      className="fixed inset-0 z-0 h-dvh w-full touch-pan-y"
+    >
       <Canvas
         dpr={1}
         shadows={false}
@@ -578,7 +852,10 @@ export function ArchitectureStackScene({
         eventSource={rootTarget}
         eventPrefix="client"
       >
-        <StackRigAndAssembly onSelectBladeSession={onSelectBladeSession} />
+        <StackRigAndAssembly
+          onSelectBladeSession={onSelectBladeSession}
+          stageContainerRef={stageContainerRef}
+        />
       </Canvas>
       <div
         aria-hidden="true"
