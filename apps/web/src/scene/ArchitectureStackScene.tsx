@@ -132,7 +132,7 @@ function StackRigAndAssembly({
 
   useFrame((_state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const alpha = 1 - Math.exp(-15 * dt);
+    const alpha = spatialStore.reducedMotion ? 1 : 1 - Math.exp(-15 * dt);
     let moving = false;
 
     const trackLerp = (current: number, target: number, factor: number, epsilon = 0.003): number => {

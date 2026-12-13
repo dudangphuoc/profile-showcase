@@ -109,7 +109,7 @@ export function Tier6HybridGroundingMatrix({ materials }: LayerCommonProps) {
 
   useFrame(({ invalidate }, delta) => {
     const dt = Math.min(delta, 0.05);
-    const alpha = 1 - Math.exp(-15 * dt);
+    const alpha = spatialStore.reducedMotion ? 1 : 1 - Math.exp(-15 * dt);
     const fan = spatialStore.slabFan;
     let moving = false;
 

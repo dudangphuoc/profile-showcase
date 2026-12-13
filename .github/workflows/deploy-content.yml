@@ -38,15 +38,32 @@ jobs:
           S3_BUCKET_SITE: ${{ vars.S3_BUCKET_SITE || 'profile-site' }}
           S3_PUBLIC_ENDPOINT: ${{ vars.S3_PUBLIC_ENDPOINT || 'https://s3.hexbox.vn' }}
         run: |
+          set -euo pipefail
           if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
             echo "Skipping MinIO static sync: S3 credentials are not configured in repository secrets."
             exit 0
           fi
           aws configure set default.s3.addressing_style path
-          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
-          aws s3 sync apps/web/dist/fonts "s3://${S3_BUCKET_SITE}/fonts" --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
-          aws s3 cp apps/web/dist/copilot-runtime.json "s3://${S3_BUCKET_SITE}/copilot-runtime.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
-          aws s3 cp content/profile.json "s3://${S3_BUCKET_SITE}/content/profile.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
+
+          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          p1=$!
+          aws s3 sync apps/web/dist/fonts "s3://${S3_BUCKET_SITE}/fonts" --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          p2=$!
+          wait "$p1"
+          wait "$p2"
+
+          aws s3 cp apps/web/dist/copilot-runtime.json "s3://${S3_BUCKET_SITE}/copilot-runtime.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          p3=$!
+          aws s3 cp content/profile.json "s3://${S3_BUCKET_SITE}/content/profile.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          p4=$!
+          wait "$p3"
+          wait "$p4"
+
           aws s3 cp apps/web/dist/index.html "s3://${S3_BUCKET_SITE}/index.html" --content-type "text/html; charset=utf-8" --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
-          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
-          aws s3 sync apps/web/dist/fonts "s3://${S3_BUCKET_SITE}/fonts" --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
+
+          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          p5=$!
+          aws s3 sync apps/web/dist/fonts "s3://${S3_BUCKET_SITE}/fonts" --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          p6=$!
+          wait "$p5"
+          wait "$p6"

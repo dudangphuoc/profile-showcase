@@ -86,37 +86,70 @@ function startStaticServer() {
   });
 }
 
+async function waitTwoFrames(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      })
+  );
+}
+
 async function waitForSessionSettle(page, expectedCode) {
-  const start = Date.now();
-  let lastKey = '';
-  let stableTicks = 0;
+  await page.evaluate(
+    (code) =>
+      new Promise((resolve) => {
+        const deadline = performance.now() + 1100;
+        let prevMinY = Number.NaN;
+        let prevMaxY = Number.NaN;
+        let prevSheetTop = Number.NaN;
+        let stableCount = 0;
 
-  while (Date.now() - start < 2400) {
-    const snap = await page.evaluate(() => {
-      const panel = document.querySelector('[data-session-panel]');
-      const stage = document.querySelector('[data-stage-canvas]');
-      return {
-        code: panel?.getAttribute('data-session-panel') ?? '',
-        minY: stage?.dataset.stageMinY ?? '',
-        maxY: stage?.dataset.stageMaxY ?? '',
-        offsetY: stage?.dataset.viewOffsetY ?? ''
-      };
-    });
+        const tick = () => {
+          const panel = document.querySelector('[data-session-panel]');
+          const stage = document.querySelector('[data-stage-canvas]');
+          const currentCode = panel?.getAttribute('data-session-panel') ?? '';
+          const minYRaw = stage?.dataset.stageMinY ?? '';
+          const maxYRaw = stage?.dataset.stageMaxY ?? '';
 
-    const key = `${snap.code}:${snap.minY}:${snap.maxY}:${snap.offsetY}`;
-    if (snap.code === expectedCode && snap.minY !== '' && snap.maxY !== '') {
-      if (key === lastKey) {
-        stableTicks += 1;
-        if (stableTicks >= 3) {
-          return;
-        }
-      } else {
-        stableTicks = 0;
-        lastKey = key;
-      }
-    }
-    await page.waitForTimeout(70);
-  }
+          if (currentCode === code && minYRaw !== '' && maxYRaw !== '' && panel) {
+            const minY = Number(minYRaw);
+            const maxY = Number(maxYRaw);
+            const sheetTop = Math.round(panel.getBoundingClientRect().top);
+            if (
+              !Number.isNaN(prevMinY) &&
+              Math.abs(minY - prevMinY) <= 1 &&
+              Math.abs(maxY - prevMaxY) <= 1 &&
+              Math.abs(sheetTop - prevSheetTop) <= 1
+            ) {
+              stableCount += 1;
+              if (stableCount >= 2) {
+                resolve();
+                return;
+              }
+            } else {
+              stableCount = 0;
+            }
+            prevMinY = minY;
+            prevMaxY = maxY;
+            prevSheetTop = sheetTop;
+          } else {
+            stableCount = 0;
+          }
+
+          if (performance.now() >= deadline) {
+            resolve();
+            return;
+          }
+          window.requestAnimationFrame(tick);
+        };
+
+        window.requestAnimationFrame(tick);
+      }),
+    expectedCode
+  );
 }
 
 async function auditDomLayout(page, scopeLabel, checkStageBounds) {
@@ -130,7 +163,26 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
         failures.push(`${label}: documentElement.scrollWidth (${docScrollWidth}) > viewport (${vw})`);
       }
 
-      const skipTags = new Set(['HTML', 'BODY', 'SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'SVG', 'PATH', 'POLYLINE', 'CIRCLE', 'G', 'CANVAS', 'INPUT', 'TEXTAREA', 'IFRAME', 'PRE', 'CODE']);
+      const skipTags = new Set([
+        'HTML',
+        'BODY',
+        'SCRIPT',
+        'STYLE',
+        'LINK',
+        'META',
+        'NOSCRIPT',
+        'SVG',
+        'PATH',
+        'POLYLINE',
+        'CIRCLE',
+        'G',
+        'CANVAS',
+        'INPUT',
+        'TEXTAREA',
+        'IFRAME',
+        'PRE',
+        'CODE'
+      ]);
       const roots = Array.from(document.querySelectorAll('header, [data-session-panel], nav, [role="dialog"]'));
 
       const isHidden = (el) => {
@@ -167,9 +219,10 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
           if (parent && parent !== document.body && root.contains(parent)) {
             const pStyle = getComputedStyle(parent);
             const pRect = parent.getBoundingClientRect();
-            const isScrollableParent = pStyle.overflowY === 'auto' || pStyle.overflowY === 'scroll';
-            if (pRect.width > 0 && !isScrollableParent) {
-              if (rect.right > pRect.right + 1.5 || rect.left < pRect.left - 1.5) {
+            const isHorizontalScrollParent =
+              pStyle.overflowX === 'auto' || pStyle.overflowX === 'scroll';
+            if (pRect.width > 0 && !isHorizontalScrollParent) {
+              if (rect.right > pRect.right + 1 || rect.left < pRect.left - 1) {
                 const txt = (el.textContent ?? '').trim().slice(0, 32);
                 failures.push(
                   `${label}: <${el.tagName.toLowerCase()}> ("${txt}") overflows parent horizontally [${rect.left.toFixed(1)}, ${rect.right.toFixed(1)}] > [${pRect.left.toFixed(1)}, ${pRect.right.toFixed(1)}]`
@@ -236,7 +289,7 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
           failures.push(`${label}: blade switcher expected 2x2 grid (4 btns), got ${JSON.stringify(bladeGrid)}`);
         }
         for (const r of rects) {
-          if (r.right > swRect.right + 1.5 || r.left < swRect.left - 1.5) {
+          if (r.right > swRect.right + 1 || r.left < swRect.left - 1) {
             failures.push(`${label}: blade button clipped outside switcher`);
           }
         }
@@ -258,64 +311,156 @@ async function auditDomLayout(page, scopeLabel, checkStageBounds) {
   );
 }
 
-async function measureUpperSeamDelta(page, headerBottom, stageMinY) {
-  const yStart = Math.max(0, Math.round(headerBottom + 8));
-  const yEnd = Math.round(stageMinY - 8);
-  if (yEnd - yStart < 6) {
+async function measureUpperSeamDelta(page, viewport, headerBottom, stageMinY) {
+  const yStart = Math.max(0, Math.min(viewport.height - 4, Math.round(headerBottom + 8)));
+  const yEnd = Math.min(viewport.height, Math.round(stageMinY - 8));
+  const clipHeight = yEnd - yStart;
+  const clipWidth = Math.floor(viewport.width);
+  if (clipHeight < 4 || clipWidth < 4) {
     return 0;
   }
 
-  const pngBuffer = await page.screenshot({ type: 'png' });
+  const pngBuffer = await page.screenshot({
+    type: 'png',
+    clip: { x: 0, y: yStart, width: clipWidth, height: clipHeight }
+  });
   const base64 = pngBuffer.toString('base64');
 
-  return page.evaluate(
-    async ({ b64, startY, endY }) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-      });
-      const scaleY = img.naturalHeight / window.innerHeight;
-      const pyStart = Math.max(0, Math.floor(startY * scaleY));
-      const pyEnd = Math.min(img.naturalHeight - 1, Math.floor(endY * scaleY));
-      if (pyEnd - pyStart < 4) {
-        return 0;
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+    });
+    if (img.naturalHeight < 2 || img.naturalWidth < 4) {
+      return 0;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return 0;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+    const xMin = Math.floor(canvas.width * 0.15);
+    const xMax = Math.max(xMin + 1, Math.floor(canvas.width * 0.85));
+    const rowMeans = [];
+
+    for (let y = 0; y < canvas.height; y += 1) {
+      let sum = 0;
+      let count = 0;
+      for (let x = xMin; x < xMax; x += 1) {
+        const offset = (y * canvas.width + x) * 4;
+        const lum = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
+        sum += lum;
+        count += 1;
       }
+      rowMeans.push(sum / Math.max(1, count));
+    }
 
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = pyEnd - pyStart;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return 0;
-      ctx.drawImage(img, 0, pyStart, img.naturalWidth, canvas.height, 0, 0, canvas.width, canvas.height);
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let maxDelta = 0;
+    for (let i = 1; i < rowMeans.length; i += 1) {
+      const delta = Math.abs(rowMeans[i] - rowMeans[i - 1]);
+      if (delta > maxDelta) maxDelta = delta;
+    }
+    return Number(maxDelta.toFixed(2));
+  }, base64);
+}
 
-      const xMin = Math.floor(canvas.width * 0.15);
-      const xMax = Math.floor(canvas.width * 0.85);
-      const rowMeans = [];
+async function runMobileViewportSweep(browser, vp, targetUrl, liveUrl, saveShotsDir) {
+  const context = await browser.newContext({
+    viewport: vp,
+    deviceScaleFactor: 1,
+    reducedMotion: 'reduce'
+  });
+  const page = await context.newPage();
+  const failures = [];
+  const rows = [];
 
-      for (let y = 0; y < canvas.height; y += 1) {
-        let sum = 0;
-        let count = 0;
-        for (let x = xMin; x < xMax; x += 1) {
-          const offset = (y * canvas.width + x) * 4;
-          const lum = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
-          sum += lum;
-          count += 1;
+  try {
+    if (!liveUrl) {
+      await page.route(
+        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+        (route) => route.abort()
+      );
+    }
+    await page.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
+    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+
+    for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
+      const code = String(idx + 1).padStart(2, '0');
+      const stop = SESSION_STOPS[idx];
+      await page.evaluate((p) => {
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
+      }, stop);
+      await waitForSessionSettle(page, code);
+
+      const peekLabel = `${vp.width}x${vp.height} S${code} Peek`;
+      const peekAudit = await auditDomLayout(page, peekLabel, true);
+      failures.push(...peekAudit.failures);
+
+      let maxRowDelta = null;
+      if (idx === 0 || idx === 1 || idx === 6 || idx === 13) {
+        maxRowDelta = await measureUpperSeamDelta(
+          page,
+          vp,
+          peekAudit.headerBottom,
+          peekAudit.stageMinY ?? peekAudit.headerBottom + 16
+        );
+        if (maxRowDelta > 3.0) {
+          failures.push(`${peekLabel}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
         }
-        rowMeans.push(sum / Math.max(1, count));
       }
 
-      let maxDelta = 0;
-      for (let i = 1; i < rowMeans.length; i += 1) {
-        const delta = Math.abs(rowMeans[i] - rowMeans[i - 1]);
-        if (delta > maxDelta) maxDelta = delta;
+      if (saveShotsDir && (idx === 0 || idx === 6)) {
+        const prefix = liveUrl ? 'live' : 'local';
+        await page.screenshot({
+          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}.png`)
+        });
       }
-      return Number(maxDelta.toFixed(2));
-    },
-    { b64: base64, startY: yStart, endY: yEnd }
-  );
+
+      await page.getByRole('button', { name: 'Details', exact: true }).click();
+      await waitTwoFrames(page);
+      const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
+      const expAudit = await auditDomLayout(page, expLabel, false);
+      failures.push(...expAudit.failures);
+      await page.getByRole('button', { name: 'Collapse', exact: true }).click();
+      await waitTwoFrames(page);
+
+      rows.push({
+        vpWidth: vp.width,
+        vpHeight: vp.height,
+        sessionIdx: idx,
+        vp: `${vp.width}x${vp.height}`,
+        session: `S${code}`,
+        headerBottom: peekAudit.headerBottom,
+        stageMinY: peekAudit.stageMinY,
+        stageMaxY: peekAudit.stageMaxY,
+        sheetTop: peekAudit.sheetTop,
+        sheetHeight: peekAudit.sheetHeight,
+        expHeight: expAudit.sheetHeight,
+        maxRowDelta,
+        bladeGrid: peekAudit.bladeGrid
+      });
+    }
+
+    await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
+    await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
+    for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
+      await page.getByRole('tab', { name: tabName, exact: true }).click();
+      await waitTwoFrames(page);
+      const tabAudit = await auditDomLayout(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
+      failures.push(...tabAudit.failures);
+    }
+    await page.getByRole('button', { name: 'Close dialog' }).click();
+    return { failures, rows };
+  } finally {
+    await context.close();
+  }
 }
 
 const chromePath = findChromeBinary();
@@ -349,91 +494,45 @@ try {
     ]
   });
 
-  const allFailures = [];
-  const summaryRows = [];
-
-  for (const vp of MOBILE_VIEWPORTS) {
-    const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
-    const page = await context.newPage();
-    await page.goto(targetUrl, { waitUntil: 'networkidle' });
-
-    for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
-      const code = String(idx + 1).padStart(2, '0');
-      const stop = SESSION_STOPS[idx];
-      await page.evaluate((p) => {
-        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
-      }, stop);
-      await waitForSessionSettle(page, code);
-
-      const peekLabel = `${vp.width}x${vp.height} S${code} Peek`;
-      const peekAudit = await auditDomLayout(page, peekLabel, true);
-      allFailures.push(...peekAudit.failures);
-
-      let maxRowDelta = null;
-      if (idx === 0 || idx === 1 || idx === 6 || idx === 13) {
-        maxRowDelta = await measureUpperSeamDelta(
-          page,
-          peekAudit.headerBottom,
-          peekAudit.stageMinY ?? peekAudit.headerBottom + 16
-        );
-        if (maxRowDelta > 3.0) {
-          allFailures.push(`${peekLabel}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
-        }
-      }
-
-      if (saveShotsDir && (idx === 0 || idx === 6)) {
-        const prefix = liveUrl ? 'live' : 'local';
-        await page.screenshot({
-          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}.png`)
+  const desktopTask = saveShotsDir
+    ? (async () => {
+        const desktopCtx = await browser.newContext({
+          viewport: { width: 1440, height: 900 },
+          deviceScaleFactor: 1
         });
-      }
+        try {
+          const desktopPage = await desktopCtx.newPage();
+          await desktopPage.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
+          await desktopPage.waitForTimeout(800);
+          const prefix = liveUrl ? 'live' : 'local';
+          await desktopPage.screenshot({
+            path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
+          });
+        } finally {
+          await desktopCtx.close();
+        }
+      })()
+    : Promise.resolve();
 
-      await page.getByRole('button', { name: 'Details', exact: true }).click();
-      await page.waitForTimeout(180);
-      const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
-      const expAudit = await auditDomLayout(page, expLabel, false);
-      allFailures.push(...expAudit.failures);
-      await page.getByRole('button', { name: 'Collapse', exact: true }).click();
-      await page.waitForTimeout(120);
+  const [viewportResults] = await Promise.all([
+    Promise.all(
+      MOBILE_VIEWPORTS.map((vp) => runMobileViewportSweep(browser, vp, targetUrl, liveUrl, saveShotsDir))
+    ),
+    desktopTask
+  ]);
 
-      summaryRows.push({
-        vp: `${vp.width}x${vp.height}`,
-        session: `S${code}`,
-        headerBottom: peekAudit.headerBottom,
-        stageMinY: peekAudit.stageMinY,
-        stageMaxY: peekAudit.stageMaxY,
-        sheetTop: peekAudit.sheetTop,
-        sheetHeight: peekAudit.sheetHeight,
-        expHeight: expAudit.sheetHeight,
-        maxRowDelta,
-        bladeGrid: peekAudit.bladeGrid
-      });
-    }
-
-    await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
-    await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
-    for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
-      await page.getByRole('tab', { name: tabName, exact: true }).click();
-      await page.waitForTimeout(120);
-      const tabAudit = await auditDomLayout(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
-      allFailures.push(...tabAudit.failures);
-    }
-    await page.getByRole('button', { name: 'Close dialog' }).click();
-    await context.close();
+  const allFailures = [];
+  const rawRows = [];
+  for (const res of viewportResults) {
+    allFailures.push(...res.failures);
+    rawRows.push(...res.rows);
   }
 
-  if (saveShotsDir) {
-    const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-    const desktopPage = await desktopCtx.newPage();
-    await desktopPage.goto(targetUrl, { waitUntil: 'networkidle' });
-    await desktopPage.waitForTimeout(900);
-    const prefix = liveUrl ? 'live' : 'local';
-    await desktopPage.screenshot({
-      path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
-    });
-    await desktopCtx.close();
-  }
+  rawRows.sort(
+    (a, b) => a.vpWidth - b.vpWidth || a.vpHeight - b.vpHeight || a.sessionIdx - b.sessionIdx
+  );
+
+  const summaryRows = rawRows.map(({ vpWidth: _w, vpHeight: _h, sessionIdx: _i, ...rest }) => rest);
 
   if (allFailures.length > 0) {
     console.error(`verify-mobile-ui FAILED (${allFailures.length} violations):`);
@@ -451,7 +550,7 @@ try {
     ...summaryRows.map((row) => (typeof row.maxRowDelta === 'number' ? row.maxRowDelta : 0))
   );
   console.log(
-    `verify-mobile-ui: PASS (2 viewports x 14 sessions Peek+Expanded + 3 dialog tabs = 62 checks, 0 clipping/truncation, 0 3D overlap, maxUpperSeamDelta=${worstDelta})`
+    `verify-mobile-ui: PASS (2 viewports x 14 sessions Peek+Expanded + 3 dialog tabs = 62 checks, strict ±1px, 0 clipping/truncation, 0 3D overlap, maxUpperSeamDelta=${worstDelta})`
   );
 } finally {
   if (browser) {

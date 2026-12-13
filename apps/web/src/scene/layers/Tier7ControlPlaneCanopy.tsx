@@ -192,7 +192,7 @@ export function Tier7ControlPlaneCanopy({ materials }: LayerCommonProps) {
 
   useFrame(({ invalidate }, delta) => {
     const dt = Math.min(delta, 0.05);
-    const alpha = 1 - Math.exp(-15 * dt);
+    const alpha = spatialStore.reducedMotion ? 1 : 1 - Math.exp(-15 * dt);
     const seat = spatialStore.cartridgeSeat;
     const lockClose = spatialStore.camLockClose;
     const session = spatialStore.activeSession;
