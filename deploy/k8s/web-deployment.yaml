@@ -29,10 +29,39 @@ data:
         proxy_pass http://copilot.copilot.svc.cluster.local:8080;
       }
 
+      location ^~ /assets/ {
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_intercept_errors off;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/assets/;
+      }
+
+      location = /copilot-runtime.json {
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_intercept_errors off;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/copilot-runtime.json;
+      }
+
+      location ^~ /content/ {
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_intercept_errors off;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/content/;
+      }
+
       location = / {
         rewrite ^ /profile-site/index.html break;
         proxy_http_version 1.1;
         proxy_set_header Host $proxy_host;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
         proxy_pass http://minio.default.svc.cluster.local:9000;
       }
 
@@ -48,6 +77,8 @@ data:
         rewrite ^ /profile-site/index.html break;
         proxy_http_version 1.1;
         proxy_set_header Host $proxy_host;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
         proxy_pass http://minio.default.svc.cluster.local:9000;
       }
     }

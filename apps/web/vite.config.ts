@@ -32,9 +32,12 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
+        entryFileNames: 'assets/entry-[name]-[hash].js',
+        chunkFileNames: 'assets/chunk-[name]-[hash].js',
+        assetFileNames: 'assets/asset-[name]-[hash][extname]',
         manualChunks: {
-          three: ['three'],
-          react: ['react', 'react-dom']
+          'three-engine': ['three'],
+          'react-runtime': ['react', 'react-dom']
         }
       }
     }
