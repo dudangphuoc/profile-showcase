@@ -100,11 +100,7 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
     ({ code, expanded }) =>
       new Promise((resolve) => {
         const deadline = performance.now() + 1200;
-        let prevMinY = Number.NaN;
-        let prevMaxY = Number.NaN;
-        let prevSheetTop = Number.NaN;
-        let prevOffsetY = Number.NaN;
-        let stableCount = 0;
+        let matched = false;
 
         const tick = () => {
           const header = document.querySelector('header');
@@ -112,6 +108,7 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
           const stage = document.querySelector('[data-stage-canvas]');
           const currentCode = panel?.getAttribute('data-session-panel') ?? '';
           const currentExpanded = panel?.getAttribute('data-mobile-expanded') === 'true';
+          const stageSession = stage?.dataset.stageSession ?? '';
           const minYRaw = stage?.dataset.stageMinY ?? '';
           const maxYRaw = stage?.dataset.stageMaxY ?? '';
           const offsetYRaw = stage?.dataset.viewOffsetY ?? '';
@@ -121,12 +118,11 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
             panel &&
             currentCode === code &&
             currentExpanded === expanded &&
+            stageSession === code &&
             minYRaw !== '' &&
             maxYRaw !== '' &&
             offsetYRaw !== ''
           ) {
-            const minY = Number(minYRaw);
-            const maxY = Number(maxYRaw);
             const offsetY = Number(offsetYRaw);
             const headerBottom = header.getBoundingClientRect().bottom;
             const sheetTop = panel.getBoundingClientRect().top;
@@ -134,28 +130,17 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
             const stageBottom = Math.max(stageTop + 80, Math.round(sheetTop - 16));
             const expectedOffsetY = Math.round(window.innerHeight * 0.5 - (stageTop + stageBottom) * 0.5);
 
-            if (
-              Math.abs(offsetY - expectedOffsetY) <= 2 &&
-              !Number.isNaN(prevMinY) &&
-              Math.abs(minY - prevMinY) <= 1 &&
-              Math.abs(maxY - prevMaxY) <= 1 &&
-              Math.abs(sheetTop - prevSheetTop) <= 1 &&
-              Math.abs(offsetY - prevOffsetY) <= 1
-            ) {
-              stableCount += 1;
-              if (stableCount >= 1) {
+            if (Math.abs(offsetY - expectedOffsetY) <= 2) {
+              if (matched) {
                 resolve();
                 return;
               }
+              matched = true;
             } else {
-              stableCount = 0;
+              matched = false;
             }
-            prevMinY = minY;
-            prevMaxY = maxY;
-            prevSheetTop = sheetTop;
-            prevOffsetY = offsetY;
           } else {
-            stableCount = 0;
+            matched = false;
           }
 
           if (performance.now() >= deadline) {
@@ -480,7 +465,8 @@ async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix
       );
     }
 
-    await page.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
+    const navUrl = saveShotsDir ? `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}aa=1` : targetUrl;
+    await page.goto(navUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
     await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {

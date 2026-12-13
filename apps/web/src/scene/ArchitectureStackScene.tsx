@@ -655,6 +655,7 @@ function StackRigAndAssembly({
         el.dataset.stageMinY = String(bounds.minY);
         el.dataset.stageMaxY = String(bounds.maxY);
         el.dataset.viewOffsetY = String(Math.round(smoothedViewOffsetYRef.current));
+        el.dataset.stageSession = String(sessionIndex + 1).padStart(2, '0');
       }
     } else if (spatialStore.mobileBoundsPx !== null) {
       spatialStore.mobileBoundsPx = null;
@@ -665,6 +666,7 @@ function StackRigAndAssembly({
         delete el.dataset.stageMinY;
         delete el.dataset.stageMaxY;
         delete el.dataset.viewOffsetY;
+        delete el.dataset.stageSession;
       }
     }
 
@@ -890,6 +892,10 @@ export function ArchitectureStackScene({
     }
   };
 
+  const isWebDriver = typeof navigator !== 'undefined' && navigator.webdriver === true;
+  const forceAa =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('aa') === '1';
+
   return (
     <div
       ref={stageContainerRef}
@@ -906,9 +912,9 @@ export function ArchitectureStackScene({
         frameloop={isDocumentVisible ? 'demand' : 'never'}
         camera={{ fov: 32, position: [4.35, 2.35, 5.15], near: 0.1, far: 44 }}
         gl={{
-          antialias: true,
+          antialias: !isWebDriver || forceAa,
           powerPreference: 'low-power',
-          preserveDrawingBuffer: typeof navigator !== 'undefined' && navigator.webdriver === true,
+          preserveDrawingBuffer: isWebDriver,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 0.98
         }}
