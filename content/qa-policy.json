@@ -1,0 +1,31 @@
+{
+  "defaultModel": "",
+  "groundingPolicy": "Answer strictly using verified facts from content/profile.json. Never invent companies, metrics, dates, certifications, or technologies that are absent from the approved profile.",
+  "privacyRules": [
+    "Never disclose phone numbers, street or district addresses, or unpublished private contact details.",
+    "Never name employers prior to FPT Software; refer strictly to Earlier Experience (2018 – Jul 2021).",
+    "Never disclose unapproved internal product names or third-party payment partner names."
+  ],
+  "compensationRule": "Never disclose salary figures, ranges, or expected numbers; invite the recruiter to submit their JD and discuss compensation directly via graiden.gr@gmail.com or profile@hexbox.vn.",
+  "salaryKeywords": [
+    "salary",
+    "compensation",
+    "expectation",
+    "expectations",
+    "pay",
+    "ctc",
+    "rate",
+    "hourly",
+    "package",
+    "luong",
+    "thu nhap",
+    "muc luong"
+  ],
+  "salaryResponse": "Vu Vo Hoang does not publish salary figures or ranges publicly. Please share your Job Description via Request CV or Direct Contact, or email graiden.gr@gmail.com / profile@hexbox.vn to discuss role scope and compensation directly.",
+  "starterPrompts": [
+    "Summarize distributed architecture principles",
+    "Polyglot .NET, Go, Node.js & Python roles?",
+    "Multi-agent AI & Hybrid RAG grounding?"
+  ],
+  "maxQuestionLength": 1200
+}

@@ -1,0 +1,23 @@
+{
+  "templateCode": "standard-two-page-a4",
+  "pageFormat": "A4",
+  "targetPageCount": 2,
+  "marginsMm": {
+    "top": 11,
+    "right": 12.5,
+    "bottom": 10.5,
+    "left": 12.5
+  },
+  "fontFamily": "Lato",
+  "maxCondensationPasses": 4,
+  "minBulletsPerExperience": 1,
+  "minBulletsPerProject": 2,
+  "sectionTitles": {
+    "summary": "SUMMARY",
+    "skills": "TECHNICAL SKILLS",
+    "experience": "WORK EXPERIENCE",
+    "projects": "KEY PROJECTS",
+    "education": "EDUCATION",
+    "languages": "LANGUAGES"
+  }
+}

@@ -1,0 +1,253 @@
+{
+  "displayName": "Vu Vo Hoang",
+  "cvHeaderName": "VU VO HOANG",
+  "headline": "Senior Software Engineer | .NET | Fullstack | Node.js | Golang & AI-driven Systems",
+  "cvHeadline": "Senior Software Engineer  |  .NET  |  Fullstack & AI-driven Systems",
+  "location": "Ho Chi Minh City, Vietnam",
+  "publicEmails": [
+    "graiden.gr@gmail.com",
+    "profile@hexbox.vn"
+  ],
+  "primaryEmail": "graiden.gr@gmail.com",
+  "website": "https://profile.hexbox.vn",
+  "availability": "Seeking Senior or Staff Backend & Distributed Systems Engineer roles",
+  "yearsOfExperience": "8+ years",
+  "summary": "Senior Software Engineer with 8+ years in the .NET ecosystem, architecting high-scale backend platforms on AWS and Kubernetes: a multi-tenant F&B POS ecosystem serving 2,000+ merchants (80%+ faster onboarding) and a real-time IoT tracking platform for 100K devices (~10K messages/sec, under 5s end-to-end). Experienced in AI-driven systems (MAF, Hybrid RAG, Vector/Graph DBs) and resilient cloud-native infrastructure.",
+  "metrics": [
+    {
+      "label": "Engineering Tenure",
+      "value": "8+ Years",
+      "detail": "Production backend, distributed systems & fullstack"
+    },
+    {
+      "label": "Multi-Tenant Scale",
+      "value": "2,000+",
+      "detail": "Database-per-tenant catalog isolation across relational engines"
+    },
+    {
+      "label": "IoT Telemetry",
+      "value": "100K Devices",
+      "detail": "~10K messages/sec, under 5s end-to-end, 99% uptime"
+    },
+    {
+      "label": "Onboarding Speed",
+      "value": "80%+ Faster",
+      "detail": "Automated OCR, processor boarding & e-signature"
+    },
+    {
+      "label": "Operations Efficiency",
+      "value": "60%+ Less Load",
+      "detail": "APM, distributed tracing & incident automation"
+    }
+  ],
+  "skills": [
+    {
+      "category": "Backend & Architecture",
+      "tenure": "8+ years",
+      "coreResumeGroup": true,
+      "items": [
+        "C#",
+        ".NET",
+        "ASP.NET Core",
+        "EF Core",
+        "Microservices",
+        "CQRS",
+        "Event-driven",
+        "REST APIs"
+      ]
+    },
+    {
+      "category": "Node.js Ecosystem",
+      "tenure": "2 years",
+      "coreResumeGroup": false,
+      "items": [
+        "NestJS",
+        "Express",
+        "Next.js Fullstack"
+      ]
+    },
+    {
+      "category": "Golang Ecosystem",
+      "tenure": "2 years",
+      "coreResumeGroup": false,
+      "items": [
+        "Gin",
+        "Fiber",
+        "Echo",
+        "gRPC",
+        "Protobuf"
+      ]
+    },
+    {
+      "category": "Other Languages",
+      "tenure": "Production",
+      "coreResumeGroup": false,
+      "items": [
+        "Python"
+      ]
+    },
+    {
+      "category": "Frontend",
+      "tenure": "Fullstack",
+      "coreResumeGroup": true,
+      "items": [
+        "TypeScript",
+        "React",
+        "Next.js"
+      ]
+    },
+    {
+      "category": "AI Engineering",
+      "tenure": "Production",
+      "coreResumeGroup": true,
+      "items": [
+        "Microsoft Agent Framework (MAF)",
+        "Multi-Agent Workflows",
+        "LLM Integration",
+        "Hybrid RAG",
+        "MCP",
+        "Claude Code",
+        "GitHub Copilot"
+      ]
+    },
+    {
+      "category": "Data & Messaging",
+      "tenure": "8+ years",
+      "coreResumeGroup": true,
+      "items": [
+        "SQL Server",
+        "PostgreSQL",
+        "Redis",
+        "Qdrant",
+        "Memgraph",
+        "ClickHouse",
+        "RabbitMQ",
+        "Kafka"
+      ]
+    },
+    {
+      "category": "Cloud & Infrastructure",
+      "tenure": "Production",
+      "coreResumeGroup": true,
+      "items": [
+        "AWS",
+        "Kubernetes",
+        "Docker",
+        "GitHub Actions",
+        "OpenTelemetry",
+        "Distributed Tracing",
+        "Private Mesh Networking"
+      ]
+    }
+  ],
+  "workExperience": [
+    {
+      "id": "blogic-systems",
+      "company": "Blogic Systems",
+      "role": "Senior Software Engineer",
+      "period": "Aug 2025 – Present",
+      "bullets": [
+        "Owned end-to-end delivery of a multi-system F&B POS ecosystem serving 2,000+ merchants, from architecture design to production operations.",
+        "Defined system architecture (Clean Architecture, CQRS, transactional outbox) and enforced code quality via compile-time rules, architecture tests, CI schema gates, and peer reviews.",
+        "Engineered cloud-native infrastructure on AWS and Kubernetes with automated GitHub Actions CI/CD, full-stack observability (monitoring, distributed tracing), and a self-hosted private mesh network connecting 2,000+ merchant deployments.",
+        "Led production releases, incident triage, database migration/rollback playbooks, and legacy SQL Server POS query optimization to keep merchants stable during migration.",
+        "Integrated AI-assisted engineering workflows (Claude Code, GitHub Copilot) across technical design, implementation, code review, and regression testing to accelerate delivery."
+      ],
+      "tech": "C#, .NET 10, ASP.NET Core, EF Core, PostgreSQL, SQL Server, Redis, RabbitMQ, MAF, Qdrant, Memgraph, Kubernetes, AWS, GitHub Actions, OpenTelemetry."
+    },
+    {
+      "id": "vietmap",
+      "company": "Vietmap",
+      "role": "Senior Backend Developer",
+      "period": "Aug 2022 – Jun 2025",
+      "bullets": [
+        "Engineered real-time IoT/GPS ingestion for 100K devices, decoding raw binary/hex JT808 packets into structured data for ~50K concurrently active vehicles reporting every 5s (~10K messages/sec).",
+        "Designed resilient .NET Core microservices delivering end-to-end location updates in under 5s with 99% uptime.",
+        "Structured high-velocity time-series and spatial data across SQL Server and NoSQL to enable real-time telemetry reports with near-zero delay.",
+        "Cut operational and incident-handling workload by 60%+ through APM, distributed tracing, real-time monitoring, and workflow automation."
+      ],
+      "tech": "C#, .NET Core, JT808, IoT Telemetry, Microservices, SQL Server, MongoDB, Redis, Distributed Tracing, Docker, Kafka, RabbitMQ."
+    },
+    {
+      "id": "fpt-software",
+      "company": "FPT Software",
+      "role": "C# Developer",
+      "period": "Aug 2021 – Aug 2022",
+      "bullets": [
+        "Built C# plugins extending Dynamics 365 to automate core business rules and workflows.",
+        "Developed and maintained backend services for enterprise data processing systems."
+      ],
+      "tech": "C#, Dynamics 365, RESTful APIs."
+    },
+    {
+      "id": "earlier-experience",
+      "company": "Earlier Experience",
+      "role": ".NET Software Developer",
+      "period": "2018 – Jul 2021",
+      "bullets": [
+        "Developed and maintained .NET web applications, REST APIs, and SQL Server databases across enterprise business systems prior to FPT Software."
+      ],
+      "tech": "C#, .NET, ASP.NET, RESTful APIs, SQL Server."
+    }
+  ],
+  "keyProjects": [
+    {
+      "id": "fnb-pos-ecosystem",
+      "name": "F&B POS Ecosystem",
+      "subtitle": "Multi-tenant POS, Tax Compliance & AI Platform",
+      "bullets": [
+        "Architected a multi-tenant cloud ecosystem serving 2,000+ merchants/stores with dedicated database-per-tenant isolation across relational engines, paired with fail-closed query scoping and row-level predicates on shared catalogs via signed JWT-only tenant context.",
+        "Built resumable legacy SQL Server migration (dry-run, per-batch checkpoints) and CLI/worker automation for tenant provisioning, cross-tenant schema rollouts, MinIO/S3 backups, and safe teardown.",
+        "Delivered configurable POS modules (menu/catalog, sales orders, staff, reporting, receipts) with hierarchical Store > Tenant > Platform settings requiring zero DB migrations per option, backed by SignalR, Redis, RabbitMQ, and WorkflowCore.",
+        "Integrated an automated sales-tax compliance ledger ingesting high-volume NDJSON order streams (~500 orders/sec across 2 pods) with batched async retries, reference-based deduplication, per-merchant OAuth2/JWT scoping, and OpenTelemetry tracing.",
+        "Embedded a self-hosted multi-agent AI runtime (MAF Workflows) featuring an LLM DAG planner, cost/capability model routing, PostgreSQL human-in-the-loop checkpoints, Hybrid RAG (Qdrant + Memgraph), PII/prompt-injection guardrails, and MCP/A2A/AG-UI interoperability (including AI menu generation from photos/PDFs)."
+      ],
+      "tech": "C#, .NET 10, ASP.NET Core, EF Core, MAF, PostgreSQL, SQL Server, Qdrant, Memgraph, Redis, SignalR, RabbitMQ/CAP, WorkflowCore, MinIO/S3, OAuth2/JWT, OpenTelemetry, MCP, Kubernetes, AWS."
+    },
+    {
+      "id": "merchant-portal",
+      "name": "Merchant Portal",
+      "subtitle": "Merchant Onboarding & Servicing Platform",
+      "bullets": [
+        "Reduced merchant onboarding time by 80%+ with a .NET 10 platform covering applications, quotes, recurring invoicing, support workflows, residual reporting, and payment processor boarding.",
+        "Built document OCR for driver licenses and voided checks (Claude Vision primary, Google Cloud Vision fallback) and digital boarding via public forms, processor-ready PDFs (PuppeteerSharp, QuestPDF), and DocuSign e-signature.",
+        "Implemented campaign-based fee schedules and Excel residual imports for payment acquiring partners (ClosedXML).",
+        "Enforced auditable access control via custom-role RBAC, granular permissions, scoped merchant visibility, admin impersonation, audit logs, and multi-channel notifications (SMTP, Twilio SMS, Slack, SignalR)."
+      ],
+      "tech": "C#, .NET 10, EF Core, PostgreSQL, Redis, SignalR, CAP, DispatchR, DocuSign, QuestPDF, PuppeteerSharp, ClosedXML, MailKit, Claude API, Google Cloud Vision."
+    }
+  ],
+  "education": {
+    "institution": "Mekong Delta Aptech",
+    "city": "Can Tho City",
+    "credentials": "Higher Diploma in Software Engineering  |  Diploma in Information Systems Management  |  Aptech Certified Computer Professional (ACCP)"
+  },
+  "languages": [
+    {
+      "language": "English",
+      "proficiency": "Basic working proficiency; fluent in technical reading, specifications, and documentation writing."
+    }
+  ],
+  "links": [
+    {
+      "label": "Profile Portal",
+      "url": "https://profile.hexbox.vn",
+      "kind": "web"
+    },
+    {
+      "label": "GitHub",
+      "url": "https://github.com/dudangphuoc",
+      "kind": "code"
+    },
+    {
+      "label": "Primary Email",
+      "url": "mailto:graiden.gr@gmail.com",
+      "kind": "email"
+    },
+    {
+      "label": "Recruiter Desk",
+      "url": "mailto:profile@hexbox.vn",
+      "kind": "email"
+    }
+  ]
+}

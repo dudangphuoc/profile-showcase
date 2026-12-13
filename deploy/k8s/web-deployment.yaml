@@ -1,0 +1,128 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: profile-web-nginx
+  namespace: profile
+data:
+  default.conf.template: |
+    limit_req_zone $binary_remote_addr zone=copilot_chat:10m rate=20r/m;
+
+    server {
+      listen 80;
+      server_name _;
+
+      location = /healthz {
+        return 200 "ok\n";
+        add_header Content-Type text/plain;
+      }
+
+      location ^~ /copilot.v1.ChatService/ {
+        limit_req zone=copilot_chat burst=10 nodelay;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        proxy_set_header Host copilot.copilot.svc.cluster.local;
+        proxy_set_header Authorization "${COPILOT_AUTH_HEADER}";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        proxy_pass http://copilot.copilot.svc.cluster.local:8080;
+      }
+
+      location = / {
+        rewrite ^ /profile-site/index.html break;
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_pass http://minio.default.svc.cluster.local:9000;
+      }
+
+      location / {
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_intercept_errors on;
+        proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/;
+        error_page 403 404 = @spa_fallback;
+      }
+
+      location @spa_fallback {
+        rewrite ^ /profile-site/index.html break;
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_pass http://minio.default.svc.cluster.local:9000;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profile-web
+  namespace: profile
+  labels:
+    app: profile-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: profile-web
+  template:
+    metadata:
+      labels:
+        app: profile-web
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: cenos.hexbox.vn
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          command:
+            - /bin/sh
+            - -c
+            - export COPILOT_AUTH_HEADER="${COPILOT_AUTH_HEADER:-}"; exec /docker-entrypoint.sh nginx -g "daemon off;"
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            - name: NGINX_ENVSUBST_FILTER
+              value: COPILOT_AUTH_HEADER
+            - name: COPILOT_AUTH_HEADER
+              valueFrom:
+                secretKeyRef:
+                  name: profile-copilot
+                  key: COPILOT_AUTH_HEADER
+                  optional: true
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/templates/default.conf.template
+              subPath: default.conf.template
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: profile-web-nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: profile-web
+  namespace: profile
+  labels:
+    app: profile-web
+spec:
+  selector:
+    app: profile-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

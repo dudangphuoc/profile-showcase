@@ -1,0 +1,47 @@
+name: CI & Deploy Static Site
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  gates-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run repository gates
+        run: bash tools/gates.sh
+
+      - name: Sync apps/web/dist to MinIO profile-site bucket
+        if: github.event_name != 'pull_request'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.S3_REGION || 'us-east-1' }}
+          S3_BUCKET_SITE: ${{ vars.S3_BUCKET_SITE || 'profile-site' }}
+          S3_PUBLIC_ENDPOINT: ${{ vars.S3_PUBLIC_ENDPOINT || 'https://s3.hexbox.vn' }}
+        run: |
+          if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+            echo "Skipping MinIO static sync: S3 credentials are not configured in repository secrets."
+            exit 0
+          fi
+          aws configure set default.s3.addressing_style path
+          aws s3 sync apps/web/dist "s3://${S3_BUCKET_SITE}" --delete --endpoint-url "${S3_PUBLIC_ENDPOINT}"
+          aws s3 cp content/profile.json "s3://${S3_BUCKET_SITE}/content/profile.json" --content-type application/json --endpoint-url "${S3_PUBLIC_ENDPOINT}"

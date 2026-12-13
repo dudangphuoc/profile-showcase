@@ -1,0 +1,19 @@
+{
+  "name": "profile-showcase",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@profile/web",
+    "dev:web": "npm run dev --workspace=@profile/web",
+    "build": "npm run build --workspace=@profile/web",
+    "typecheck": "npm run typecheck --workspace=@profile/web",
+    "gates": "bash tools/gates.sh"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

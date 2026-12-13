@@ -1,0 +1,458 @@
+import * as Dialog from '@radix-ui/react-dialog';
+import * as Tabs from '@radix-ui/react-tabs';
+import { Check, CheckCircle2, Copy, Download, Mail, Send, X } from 'lucide-react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { CONVERSATION_SUGGESTIONS } from '../data/showcaseData';
+import { cn } from '../lib/cn';
+import { streamCopilotChat } from '../lib/copilotClient';
+import { generatePrintableTailoredCv } from '../lib/cvPrintBuilder';
+import type { ChatMessage } from '../types/ChatMessage';
+import type { DialogTabId } from '../types/DialogTabId';
+import type { GeneratedCvMeta } from '../types/GeneratedCvMeta';
+import type { RecruiterDialogProps } from '../types/RecruiterDialogProps';
+
+export function RecruiterDialog({
+  open,
+  activeTab,
+  onOpenChange,
+  onTabChange
+}: RecruiterDialogProps) {
+  const [chatThreadId, setChatThreadId] = useState<string | undefined>(undefined);
+
+  const [question, setQuestion] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'intro',
+      role: 'assistant',
+      text: 'Ask about Vu Vo Hoang’s distributed architecture, multi-tenant platforms, real-time IoT ingestion, Node.js, Golang, or AI engineering experience. English and Vietnamese are both supported.'
+    }
+  ]);
+
+  const [targetRole, setTargetRole] = useState('');
+  const [jobDescription, setJobDescription] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [cvNotice, setCvNotice] = useState('');
+  const [cvMeta, setCvMeta] = useState<GeneratedCvMeta | null>(null);
+
+  const [contactName, setContactName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactCompany, setContactCompany] = useState('');
+  const [contactMessage, setContactMessage] = useState('');
+  const [contactFeedback, setContactFeedback] = useState('');
+  const [copiedEmail, setCopiedEmail] = useState('');
+
+  const submitQuestion = async (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed || asking) {
+      return;
+    }
+
+    const assistantId = `a-${Date.now()}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: 'user', text: trimmed },
+      { id: assistantId, role: 'assistant', text: '' }
+    ]);
+    setQuestion('');
+    setAsking(true);
+
+    try {
+      const result = await streamCopilotChat({
+        question: trimmed,
+        threadId: chatThreadId,
+        onDelta: (chunk) => {
+          setMessages((prev) =>
+            prev.map((item) =>
+              item.id === assistantId ? { ...item, text: item.text + chunk } : item
+            )
+          );
+        }
+      });
+
+      if (result.ok) {
+        if (result.threadId) {
+          setChatThreadId(result.threadId);
+        }
+        setMessages((prev) =>
+          prev.map((item) => (item.id === assistantId ? { ...item, text: result.answer } : item))
+        );
+      } else {
+        setMessages((prev) =>
+          prev.map((item) => (item.id === assistantId ? { ...item, text: result.message } : item))
+        );
+      }
+    } catch {
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === assistantId
+            ? {
+                ...item,
+                text: 'Connection was interrupted. Please try again or email graiden.gr@gmail.com.'
+              }
+            : item
+        )
+      );
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const handleAskSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void submitQuestion(question);
+  };
+
+  const handleGenerateCv = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCvNotice('');
+    setCvMeta(null);
+
+    if (jobDescription.trim().length < 30) {
+      setCvNotice(
+        'Please include at least 30 characters describing the role so the résumé can be focused accurately.'
+      );
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const { html, meta } = await generatePrintableTailoredCv(jobDescription.trim(), targetRole);
+      const printWindow = window.open('', '_blank', 'noopener,noreferrer');
+      if (printWindow) {
+        printWindow.document.open();
+        printWindow.document.write(html);
+        printWindow.document.close();
+        printWindow.focus();
+        window.setTimeout(() => {
+          printWindow.print();
+        }, 250);
+      } else {
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'CV_Vu_Vo_Hoang.html';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+      setCvMeta(meta);
+    } catch {
+      setCvNotice('Unable to prepare the résumé right now. Please try again shortly.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleCopyEmail = async (email: string) => {
+    try {
+      await navigator.clipboard.writeText(email);
+      setCopiedEmail(email);
+      window.setTimeout(() => setCopiedEmail(''), 2000);
+    } catch {
+      setCopiedEmail('');
+    }
+  };
+
+  const handleContactSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const subject = encodeURIComponent(
+      `[Profile Inquiry] ${contactName.trim()}${contactCompany.trim() ? ` — ${contactCompany.trim()}` : ''}`
+    );
+    const body = encodeURIComponent(
+      `From: ${contactName.trim()} (${contactEmail.trim()})\nCompany: ${contactCompany.trim() || 'N/A'}\n\n${contactMessage.trim()}`
+    );
+    window.location.href = `mailto:profile@hexbox.vn?cc=graiden.gr@gmail.com&subject=${subject}&body=${body}`;
+    setContactFeedback(
+      'Your mail client has been opened with your inquiry pre-filled to profile@hexbox.vn.'
+    );
+  };
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/80" />
+        <Dialog.Content className="fixed top-1/2 left-1/2 z-40 flex max-h-[88dvh] w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0A0B0E] text-[#F3F4F6] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+            <div>
+              <Dialog.Title className="font-display text-base font-semibold text-[#F3F4F6]">
+                Vu Vo Hoang
+              </Dialog.Title>
+              <Dialog.Description className="text-xs text-[#9CA3AF]">
+                Ask questions, request a role-focused résumé, or send a direct message.
+              </Dialog.Description>
+            </div>
+            <Dialog.Close
+              aria-label="Close dialog"
+              className="rounded-md border border-white/10 p-1.5 text-[#9CA3AF] transition-colors duration-150 ease-out hover:border-white/25 hover:text-[#F3F4F6]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Dialog.Close>
+          </div>
+
+          <Tabs.Root
+            value={activeTab}
+            onValueChange={(value) => onTabChange(value as DialogTabId)}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <Tabs.List className="grid grid-cols-3 gap-1 border-b border-white/10 bg-[#0E1015] px-5 py-2.5">
+              {(
+                [
+                  { id: 'ask', label: 'Ask' },
+                  { id: 'cv', label: 'Request CV' },
+                  { id: 'contact', label: 'Direct Contact' }
+                ] as Array<{ id: DialogTabId; label: string }>
+              ).map((tab) => (
+                <Tabs.Trigger
+                  key={tab.id}
+                  value={tab.id}
+                  className={cn(
+                    'rounded-md px-3 py-2 text-xs font-semibold transition-colors duration-150 ease-out',
+                    activeTab === tab.id
+                      ? 'bg-[#F3F4F6] text-[#0A0B0E]'
+                      : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
+                  )}
+                >
+                  {tab.label}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+
+            <Tabs.Content value="ask" className="flex min-h-0 flex-1 flex-col p-5">
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {CONVERSATION_SUGGESTIONS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={asking}
+                    onClick={() => {
+                      void submitQuestion(prompt);
+                    }}
+                    className="rounded-md border border-white/10 bg-[#14161C] px-3 py-1 text-xs text-[#D1D5DB] transition-colors duration-150 ease-out hover:border-[#D97706]/60 hover:text-[#F3F4F6] disabled:opacity-50"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                aria-live="polite"
+                className="flex-1 space-y-3 overflow-y-auto rounded-lg border border-white/10 bg-[#0E1015] p-4 min-h-48 max-h-72"
+              >
+                {messages.map((message) => (
+                  <div
+                    key={message.id}
+                    className={cn(
+                      'rounded-lg px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap',
+                      message.role === 'user'
+                        ? 'ml-10 border border-[#D97706]/40 bg-[#D97706]/10 text-[#F3F4F6]'
+                        : 'mr-6 border border-white/10 bg-[#14161C] text-[#D1D5DB]'
+                    )}
+                  >
+                    {message.text || (asking ? 'Thinking...' : '')}
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={handleAskSubmit} className="mt-4 flex gap-2">
+                <label htmlFor="dialog-ask-input" className="sr-only">
+                  Ask a question
+                </label>
+                <input
+                  id="dialog-ask-input"
+                  type="text"
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  placeholder="Ask about systems, scale, Node.js, Golang, or AI..."
+                  maxLength={1200}
+                  className="flex-1 rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                />
+                <button
+                  type="submit"
+                  disabled={asking || !question.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  Send
+                </button>
+              </form>
+            </Tabs.Content>
+
+            <Tabs.Content value="cv" className="overflow-y-auto p-5">
+              <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                Share a role description to open a print-ready A4 PDF résumé focused on matching production systems and architecture.
+              </p>
+
+              <form onSubmit={handleGenerateCv} className="mt-4 space-y-3.5">
+                <div>
+                  <label htmlFor="dialog-role-input" className="block text-xs font-medium text-[#D1D5DB]">
+                    Role Title (Optional)
+                  </label>
+                  <input
+                    id="dialog-role-input"
+                    type="text"
+                    value={targetRole}
+                    onChange={(event) => setTargetRole(event.target.value)}
+                    placeholder="e.g. Senior Backend Engineer (.NET / Golang / AI)"
+                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="dialog-jd-input" className="block text-xs font-medium text-[#D1D5DB]">
+                    Role Description
+                  </label>
+                  <textarea
+                    id="dialog-jd-input"
+                    rows={5}
+                    value={jobDescription}
+                    onChange={(event) => setJobDescription(event.target.value)}
+                    placeholder="Paste the job description or key engineering requirements (minimum 30 characters)..."
+                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={generating}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-60"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  {generating ? 'Preparing Résumé...' : 'Prepare & Save A4 PDF'}
+                </button>
+              </form>
+
+              <div aria-live="polite" className="mt-3">
+                {cvNotice && (
+                  <p className="rounded-md border border-white/10 bg-[#14161C] px-3.5 py-2.5 text-xs text-[#D1D5DB]">
+                    {cvNotice}
+                  </p>
+                )}
+
+                {cvMeta && (
+                  <div className="rounded-md border border-[#D97706]/35 bg-[#D97706]/10 p-3.5 text-xs text-[#F3F4F6]">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <CheckCircle2 className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
+                      Opened print preview for {cvMeta.filename}
+                    </div>
+                    {cvMeta.matchedKeywords && (
+                      <p className="mt-1 text-[11px] text-[#D1D5DB]">
+                        Highlighted focus: {cvMeta.matchedKeywords}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Tabs.Content>
+
+            <Tabs.Content value="contact" className="overflow-y-auto p-5">
+              <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {['graiden.gr@gmail.com', 'profile@hexbox.vn'].map((email) => (
+                  <button
+                    key={email}
+                    type="button"
+                    onClick={() => {
+                      void handleCopyEmail(email);
+                    }}
+                    className="flex items-center justify-between rounded-md border border-white/10 bg-[#0E1015] px-3 py-2 font-mono-tech text-xs text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/25"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                      {email}
+                    </span>
+                    {copiedEmail === email ? (
+                      <Check className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-[#9CA3AF]" aria-hidden="true" />
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleContactSubmit} className="space-y-3.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="dialog-contact-name" className="block text-xs font-medium text-[#D1D5DB]">
+                      Name
+                    </label>
+                    <input
+                      id="dialog-contact-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      value={contactName}
+                      onChange={(event) => setContactName(event.target.value)}
+                      placeholder="Alex Nguyen"
+                      className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="dialog-contact-email" className="block text-xs font-medium text-[#D1D5DB]">
+                      Email
+                    </label>
+                    <input
+                      id="dialog-contact-email"
+                      type="email"
+                      required
+                      value={contactEmail}
+                      onChange={(event) => setContactEmail(event.target.value)}
+                      placeholder="alex@company.com"
+                      className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="dialog-contact-company" className="block text-xs font-medium text-[#D1D5DB]">
+                    Company (Optional)
+                  </label>
+                  <input
+                    id="dialog-contact-company"
+                    type="text"
+                    value={contactCompany}
+                    onChange={(event) => setContactCompany(event.target.value)}
+                    placeholder="Organization or team"
+                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="dialog-contact-message" className="block text-xs font-medium text-[#D1D5DB]">
+                    Message
+                  </label>
+                  <textarea
+                    id="dialog-contact-message"
+                    required
+                    minLength={10}
+                    rows={4}
+                    value={contactMessage}
+                    onChange={(event) => setContactMessage(event.target.value)}
+                    placeholder="Share role scope, engineering stack, or inquiry details..."
+                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  Compose Email
+                </button>
+
+                {contactFeedback && (
+                  <p aria-live="polite" className="rounded-md border border-white/10 bg-[#14161C] px-3.5 py-2.5 text-xs text-[#D1D5DB]">
+                    {contactFeedback}
+                  </p>
+                )}
+              </form>
+            </Tabs.Content>
+          </Tabs.Root>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

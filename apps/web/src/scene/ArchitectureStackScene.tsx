@@ -1,0 +1,589 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { RUNTIME_BLADES, SESSIONS } from '../data/showcaseData';
+import {
+  resolveBladeFromSession,
+  resolveSessionFromProgress,
+  spatialStore
+} from '../store/spatialStore';
+import type { LeaderAnchorData } from '../types/LeaderAnchorData';
+import type { RuntimePrismId } from '../types/RuntimePrismId';
+import type { StackSceneProps } from '../types/StackSceneProps';
+import { buildStudioEnvironment } from './core/buildStudioEnvironment';
+import { createFloorContactShadowMap, createStudioTileMap } from './core/canvasTextures';
+import { createMaterialSet } from './core/materials';
+import { Tier1EdgeMeshChassis } from './layers/Tier1EdgeMeshChassis';
+import { Tier2PolyglotPersistence } from './layers/Tier2PolyglotPersistence';
+import { Tier3BrokerMessagingBus } from './layers/Tier3BrokerMessagingBus';
+import { Tier4StreamIngestionRotor } from './layers/Tier4StreamIngestionRotor';
+import { Tier5PolyglotComputeBay } from './layers/Tier5PolyglotComputeBay';
+import { Tier6HybridGroundingMatrix } from './layers/Tier6HybridGroundingMatrix';
+import { Tier7ControlPlaneCanopy } from './layers/Tier7ControlPlaneCanopy';
+
+const HOME_Y = {
+  t1: -0.78,
+  t2: -0.6,
+  t3: -0.44,
+  t4: -0.28,
+  t5: -0.1,
+  t6: 0.08,
+  t7: 0.24
+};
+
+const EXPLODED_Y = {
+  t1: -0.78,
+  t2: -0.36,
+  t3: 0.04,
+  t4: 0.44,
+  t5: 0.86,
+  t6: 1.3,
+  t7: 1.72
+};
+
+function smoothStep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function StackRigAndAssembly({
+  onSelectBladeSession
+}: {
+  onSelectBladeSession: (id: RuntimePrismId) => void;
+}) {
+  const { gl, scene, camera, size, invalidate } = useThree();
+  const stackRootRef = useRef<THREE.Group | null>(null);
+  const t1Ref = useRef<THREE.Group | null>(null);
+  const t2Ref = useRef<THREE.Group | null>(null);
+  const t3Ref = useRef<THREE.Group | null>(null);
+  const t4Ref = useRef<THREE.Group | null>(null);
+  const t5Ref = useRef<THREE.Group | null>(null);
+  const t6Ref = useRef<THREE.Group | null>(null);
+  const t7Ref = useRef<THREE.Group | null>(null);
+
+  const smoothedProgressRef = useRef(0);
+  const smoothedLookRef = useRef(new THREE.Vector3(-0.42, 0.44, 0));
+  const desiredCamRef = useRef(new THREE.Vector3(4.35, 2.35, 5.15));
+  const desiredLookRef = useRef(new THREE.Vector3(-0.42, 0.44, 0));
+  const projVecRef = useRef(new THREE.Vector3());
+
+  const studio = useMemo(() => buildStudioEnvironment(gl), [gl]);
+  const materials = useMemo(() => createMaterialSet(studio.envTexture), [studio.envTexture]);
+  const floorTileMap = useMemo(() => createStudioTileMap(), []);
+  const floorShadowMap = useMemo(() => createFloorContactShadowMap(), []);
+
+  useLayoutEffect(() => {
+    if (t1Ref.current) t1Ref.current.position.set(0, EXPLODED_Y.t1, 0);
+    if (t2Ref.current) t2Ref.current.position.set(0, EXPLODED_Y.t2, 0);
+    if (t3Ref.current) t3Ref.current.position.set(0, EXPLODED_Y.t3, 0);
+    if (t4Ref.current) t4Ref.current.position.set(0, EXPLODED_Y.t4, 0);
+    if (t5Ref.current) t5Ref.current.position.set(0, EXPLODED_Y.t5, 0);
+    if (t6Ref.current) t6Ref.current.position.set(0, EXPLODED_Y.t6, 0);
+    if (t7Ref.current) t7Ref.current.position.set(0, EXPLODED_Y.t7, 0);
+  }, []);
+
+  useEffect(() => {
+    spatialStore.requestRender = () => {
+      invalidate();
+    };
+    invalidate();
+    return () => {
+      spatialStore.requestRender = () => {};
+    };
+  }, [invalidate]);
+
+  useEffect(() => {
+    scene.environment = studio.envTexture;
+    invalidate();
+    return () => {
+      scene.environment = null;
+      materials.dispose();
+      floorTileMap.dispose();
+      floorShadowMap.dispose();
+      studio.dispose();
+    };
+  }, [floorShadowMap, floorTileMap, invalidate, materials, scene, studio]);
+
+  useEffect(() => {
+    invalidate();
+  }, [size.width, size.height, invalidate]);
+
+  useFrame((_state, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const alpha = 1 - Math.exp(-15 * dt);
+    let moving = false;
+
+    const trackLerp = (current: number, target: number, factor: number): number => {
+      const diff = Math.abs(target - current);
+      if (diff < 0.003) {
+        return target;
+      }
+      moving = true;
+      return THREE.MathUtils.lerp(current, target, factor);
+    };
+
+    smoothedProgressRef.current = trackLerp(
+      smoothedProgressRef.current,
+      spatialStore.progress,
+      alpha
+    );
+    const p = smoothedProgressRef.current;
+    const sessionIndex = resolveSessionFromProgress(p);
+    const manualExplode = spatialStore.manualExplode;
+    const manualXray = spatialStore.xrayMode;
+    const autoXray = manualExplode === null && sessionIndex === 12;
+    const effectiveXray = manualXray || autoXray;
+
+    const targetShellOpacity = manualXray ? 0.14 : autoXray ? 0.16 : 1.0;
+    [materials.cowlShell, materials.shroudShell].forEach((mat, idx) => {
+      const applyTransparent = idx === 0 ? effectiveXray : manualXray;
+      const targetOpacity = idx === 0 ? targetShellOpacity : manualXray ? 0.16 : 1.0;
+      if (mat.transparent !== applyTransparent) {
+        mat.transparent = applyTransparent;
+        mat.depthWrite = !applyTransparent;
+        mat.needsUpdate = true;
+        moving = true;
+      }
+      mat.opacity = trackLerp(mat.opacity, targetOpacity, alpha);
+    });
+
+    const isMobile = size.width < 768;
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const targetFov = isMobile ? 38 : 32;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
+        moving = true;
+      }
+    }
+
+    let y1 = HOME_Y.t1;
+    let y2 = HOME_Y.t2;
+    let y3 = HOME_Y.t3;
+    let y4 = HOME_Y.t4;
+    let y5 = HOME_Y.t5;
+    let y6 = HOME_Y.t6;
+    let y7 = HOME_Y.t7;
+
+    let targetVaultLift = 0;
+    let targetQuadrantSplit = 0;
+    let targetFinLift = 0;
+    let targetBladeTeardown = 0;
+    let targetSlabFan = 0;
+    let targetCartridgeSeat = 1;
+    let targetCamLockClose = 0;
+
+    if (manualExplode !== null && manualExplode > 0.01) {
+      const e = manualExplode;
+      y1 = EXPLODED_Y.t1;
+      y2 = THREE.MathUtils.lerp(HOME_Y.t2, EXPLODED_Y.t2, e);
+      y3 = THREE.MathUtils.lerp(HOME_Y.t3, EXPLODED_Y.t3, e);
+      y4 = THREE.MathUtils.lerp(HOME_Y.t4, EXPLODED_Y.t4, e);
+      y5 = THREE.MathUtils.lerp(HOME_Y.t5, EXPLODED_Y.t5, e);
+      y6 = THREE.MathUtils.lerp(HOME_Y.t6, EXPLODED_Y.t6, e);
+      y7 = THREE.MathUtils.lerp(HOME_Y.t7, EXPLODED_Y.t7, e);
+      targetVaultLift = 0.65 * e;
+      targetQuadrantSplit = 0.65 * e;
+      targetFinLift = 0.65 * e;
+      targetBladeTeardown = 0.75 * e;
+      targetSlabFan = 0.8 * e;
+      targetCartridgeSeat = 1 - 0.85 * e;
+    } else if (sessionIndex === 0) {
+      y1 = EXPLODED_Y.t1;
+      y2 = EXPLODED_Y.t2;
+      y3 = EXPLODED_Y.t3;
+      y4 = EXPLODED_Y.t4;
+      y5 = EXPLODED_Y.t5;
+      y6 = EXPLODED_Y.t6;
+      y7 = EXPLODED_Y.t7;
+      targetCartridgeSeat = 0.25;
+    } else if (sessionIndex === 1) {
+      y1 = HOME_Y.t1;
+      y2 = 2.05;
+      y3 = 2.45;
+      y4 = 2.85;
+      y5 = 3.25;
+      y6 = 3.65;
+      y7 = 4.05;
+    } else if (sessionIndex === 2) {
+      const seat = smoothStep(0.14, 0.165, p);
+      y1 = HOME_Y.t1;
+      y2 = THREE.MathUtils.lerp(0.75, HOME_Y.t2, seat);
+      y3 = 2.25;
+      y4 = 2.65;
+      y5 = 3.05;
+      y6 = 3.45;
+      y7 = 3.85;
+      targetVaultLift = smoothStep(0.145, 0.17, p);
+    } else if (sessionIndex === 3) {
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = 2.25;
+      y4 = 2.65;
+      y5 = 3.05;
+      y6 = 3.45;
+      y7 = 3.85;
+      targetQuadrantSplit = smoothStep(0.212, 0.235, p);
+    } else if (sessionIndex === 4) {
+      const seat = smoothStep(0.28, 0.305, p);
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = THREE.MathUtils.lerp(0.9, HOME_Y.t3, seat);
+      y4 = 2.35;
+      y5 = 2.75;
+      y6 = 3.15;
+      y7 = 3.55;
+    } else if (sessionIndex === 5) {
+      const seat = smoothStep(0.35, 0.375, p);
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = HOME_Y.t3;
+      y4 = THREE.MathUtils.lerp(1.05, HOME_Y.t4, seat);
+      y5 = 2.45;
+      y6 = 2.85;
+      y7 = 3.25;
+      targetFinLift = smoothStep(0.355, 0.382, p);
+    } else if (sessionIndex >= 6 && sessionIndex <= 9) {
+      const seat = smoothStep(0.42, 0.445, p);
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = HOME_Y.t3;
+      y4 = HOME_Y.t4;
+      y5 = THREE.MathUtils.lerp(1.2, HOME_Y.t5, seat);
+      y6 = 2.55;
+      y7 = 3.05;
+      targetBladeTeardown = 1.0;
+    } else if (sessionIndex === 10) {
+      const seat = smoothStep(0.71, 0.735, p);
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = HOME_Y.t3;
+      y4 = HOME_Y.t4;
+      y5 = HOME_Y.t5;
+      y6 = THREE.MathUtils.lerp(1.35, HOME_Y.t6, seat);
+      y7 = 2.75;
+      targetSlabFan = smoothStep(0.718, 0.748, p);
+    } else if (sessionIndex === 11) {
+      const seat = smoothStep(0.78, 0.805, p);
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = HOME_Y.t3;
+      y4 = HOME_Y.t4;
+      y5 = HOME_Y.t5;
+      y6 = HOME_Y.t6;
+      y7 = THREE.MathUtils.lerp(1.5, HOME_Y.t7, seat);
+      targetCartridgeSeat = smoothStep(0.79, 0.835, p);
+    } else if (sessionIndex === 12) {
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = HOME_Y.t3;
+      y4 = HOME_Y.t4;
+      y5 = HOME_Y.t5;
+      y6 = HOME_Y.t6;
+      y7 = HOME_Y.t7;
+      targetCartridgeSeat = 1;
+    } else {
+      y1 = HOME_Y.t1;
+      y2 = HOME_Y.t2;
+      y3 = HOME_Y.t3;
+      y4 = HOME_Y.t4;
+      y5 = HOME_Y.t5;
+      y6 = HOME_Y.t6;
+      y7 = HOME_Y.t7;
+      targetCartridgeSeat = 1;
+      targetCamLockClose = smoothStep(0.935, 0.97, p);
+    }
+
+    const activeBlade =
+      manualExplode !== null && manualExplode > 0.01
+        ? 'dotnet'
+        : resolveBladeFromSession(sessionIndex);
+    if (spatialStore.activeBlade !== activeBlade) {
+      spatialStore.activeBlade = activeBlade;
+      moving = true;
+    }
+
+    spatialStore.vaultLift = trackLerp(spatialStore.vaultLift, targetVaultLift, alpha);
+    spatialStore.quadrantSplit = trackLerp(spatialStore.quadrantSplit, targetQuadrantSplit, alpha);
+    spatialStore.finLift = trackLerp(spatialStore.finLift, targetFinLift, alpha);
+    spatialStore.bladeTeardown = trackLerp(spatialStore.bladeTeardown, targetBladeTeardown, alpha);
+    spatialStore.slabFan = trackLerp(spatialStore.slabFan, targetSlabFan, alpha);
+    spatialStore.cartridgeSeat = trackLerp(spatialStore.cartridgeSeat, targetCartridgeSeat, alpha);
+    spatialStore.camLockClose = trackLerp(spatialStore.camLockClose, targetCamLockClose, alpha);
+
+    if (t1Ref.current) t1Ref.current.position.y = trackLerp(t1Ref.current.position.y, y1, alpha);
+    if (t2Ref.current) t2Ref.current.position.y = trackLerp(t2Ref.current.position.y, y2, alpha);
+    if (t3Ref.current) t3Ref.current.position.y = trackLerp(t3Ref.current.position.y, y3, alpha);
+    if (t4Ref.current) t4Ref.current.position.y = trackLerp(t4Ref.current.position.y, y4, alpha);
+    if (t5Ref.current) t5Ref.current.position.y = trackLerp(t5Ref.current.position.y, y5, alpha);
+    if (t6Ref.current) t6Ref.current.position.y = trackLerp(t6Ref.current.position.y, y6, alpha);
+    if (t7Ref.current) t7Ref.current.position.y = trackLerp(t7Ref.current.position.y, y7, alpha);
+
+    const mobileZoom = isMobile ? 1.55 : 0;
+    const aspect = size.width / Math.max(1, size.height);
+    const clampedAspect = Math.max(1.3, Math.min(2.45, aspect));
+    const wideShift = isMobile ? 0 : -(0.52 + (clampedAspect - 1.3) * 0.44);
+    const closeShift = isMobile ? 0 : -(0.38 + (clampedAspect - 1.3) * 0.24);
+    const bladeShift = isMobile ? 0 : -(0.28 + (clampedAspect - 1.3) * 0.2);
+
+    if (manualExplode !== null && manualExplode > 0.01) {
+      desiredCamRef.current.set(4.45, 2.45, 5.25 + mobileZoom);
+      desiredLookRef.current.set(wideShift, 0.46, 0);
+    } else if (sessionIndex === 0) {
+      desiredCamRef.current.set(4.35, 2.35, 5.15 + mobileZoom);
+      desiredLookRef.current.set(wideShift, isMobile ? 0.16 : 0.44, 0);
+    } else if (sessionIndex === 1) {
+      desiredCamRef.current.set(2.45, 1.38, 2.65 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, -0.68, 0);
+    } else if (sessionIndex === 2) {
+      desiredCamRef.current.set(2.35, 1.32, 2.55 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, -0.44, 0.14);
+    } else if (sessionIndex === 3) {
+      desiredCamRef.current.set(2.4, 1.56, 2.48 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, -0.36, 0);
+    } else if (sessionIndex === 4) {
+      desiredCamRef.current.set(2.32, 1.52, 2.42 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, -0.26, 0);
+    } else if (sessionIndex === 5) {
+      desiredCamRef.current.set(2.36, 1.55, 2.45 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, -0.06, 0.06);
+    } else if (sessionIndex >= 6 && sessionIndex <= 9) {
+      const bladeSpec = RUNTIME_BLADES[sessionIndex - 6] ?? RUNTIME_BLADES[0];
+      const bx = bladeSpec?.xOffset ?? 0;
+      desiredCamRef.current.set(bx + 1.48, 1.08, 2.24 + mobileZoom * 0.8);
+      desiredLookRef.current.set(bx + bladeShift, 0.24, 0.22);
+    } else if (sessionIndex === 10) {
+      desiredCamRef.current.set(2.42, 1.66, 2.54 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, 0.38, 0);
+    } else if (sessionIndex === 11) {
+      desiredCamRef.current.set(2.48, 1.88, 2.64 + mobileZoom * 0.8);
+      desiredLookRef.current.set(closeShift, 0.52, 0);
+    } else if (sessionIndex === 12) {
+      desiredCamRef.current.set(3.1, 1.56, 3.55 + mobileZoom);
+      desiredLookRef.current.set(wideShift * 0.78, -0.18, 0);
+    } else {
+      desiredCamRef.current.set(3.1, 1.38, 3.52 + mobileZoom);
+      desiredLookRef.current.set(wideShift * 0.78, -0.26, 0);
+    }
+
+    camera.position.x = trackLerp(camera.position.x, desiredCamRef.current.x, alpha);
+    camera.position.y = trackLerp(camera.position.y, desiredCamRef.current.y, alpha);
+    camera.position.z = trackLerp(camera.position.z, desiredCamRef.current.z, alpha);
+
+    smoothedLookRef.current.x = trackLerp(smoothedLookRef.current.x, desiredLookRef.current.x, alpha);
+    smoothedLookRef.current.y = trackLerp(smoothedLookRef.current.y, desiredLookRef.current.y, alpha);
+    smoothedLookRef.current.z = trackLerp(smoothedLookRef.current.z, desiredLookRef.current.z, alpha);
+    camera.lookAt(smoothedLookRef.current);
+
+    if (stackRootRef.current) {
+      stackRootRef.current.updateMatrixWorld(true);
+    }
+
+    const projectToScreen = (worldX: number, worldY: number, worldZ: number): [number, number] => {
+      projVecRef.current.set(worldX, worldY, worldZ);
+      if (stackRootRef.current) {
+        projVecRef.current.applyMatrix4(stackRootRef.current.matrixWorld);
+      }
+      projVecRef.current.project(camera);
+      const sx = (projVecRef.current.x * 0.5 + 0.5) * size.width;
+      const sy = (-projVecRef.current.y * 0.5 + 0.5) * size.height;
+      return [sx, sy];
+    };
+
+    const currentSession = SESSIONS[sessionIndex] ?? SESSIONS[0];
+    const nextLeaders: LeaderAnchorData[] = [];
+
+    const tierAnchorMap: Array<{ ref: { current: THREE.Group | null }; x: number; z: number }> = [
+      { ref: t7Ref, x: 0.94, z: 0.16 },
+      { ref: t6Ref, x: 0.88, z: 0.18 },
+      { ref: t5Ref, x: 0.86, z: 0.2 },
+      { ref: t4Ref, x: 0.86, z: 0.2 },
+      { ref: t3Ref, x: 0.86, z: 0.2 },
+      { ref: t2Ref, x: 0.88, z: 0.2 },
+      { ref: t1Ref, x: 0.94, z: 0.2 }
+    ];
+
+    if (currentSession) {
+      currentSession.leaders.forEach((leader, idx) => {
+        let wx = 0.86;
+        let wy = 0;
+        let wz = 0.2;
+
+        if (sessionIndex === 0) {
+          const anchor = tierAnchorMap[idx];
+          wx = anchor?.x ?? 0.9;
+          wy = (anchor?.ref.current?.position.y ?? 0) + 0.04;
+          wz = anchor?.z ?? 0.2;
+        } else if (sessionIndex === 1) {
+          const base = t1Ref.current?.position.y ?? HOME_Y.t1;
+          wx = idx === 0 ? 0.92 : 0.42;
+          wy = base + (idx === 0 ? 0.05 : 0.0);
+          wz = idx === 0 ? 0.25 : 0.48;
+        } else if (sessionIndex === 2) {
+          const base = t2Ref.current?.position.y ?? HOME_Y.t2;
+          wx = idx === 0 ? 0.65 : 0.86;
+          wy = base + (idx === 0 ? 0.08 + spatialStore.vaultLift * 0.085 : -0.08);
+          wz = idx === 0 ? 0.45 : 0.58;
+        } else if (sessionIndex === 3) {
+          const base = t2Ref.current?.position.y ?? HOME_Y.t2;
+          const qPts: Array<[number, number]> = [
+            [0.44, -0.25],
+            [0.44, 0.25],
+            [-0.44, -0.25],
+            [-0.44, 0.25]
+          ];
+          const pt = qPts[idx] ?? [0.44, 0.25];
+          wx = pt[0] + Math.sign(pt[0]) * spatialStore.quadrantSplit * 0.055;
+          wy = base + 0.13 + spatialStore.quadrantSplit * 0.078;
+          wz = pt[1] + Math.sign(pt[1]) * spatialStore.quadrantSplit * 0.04;
+        } else if (sessionIndex === 4) {
+          const base = t3Ref.current?.position.y ?? HOME_Y.t3;
+          wx = idx === 0 ? 0.46 : 0.8;
+          wy = base + (idx === 0 ? 0.03 : 0.05);
+          wz = idx === 0 ? 0.05 : 0.26;
+        } else if (sessionIndex === 5) {
+          const base = t4Ref.current?.position.y ?? HOME_Y.t4;
+          wx = idx === 0 ? 0.44 : 0.74;
+          wy = base + (idx === 0 ? 0.06 : 0.06 + spatialStore.finLift * 0.075);
+          wz = idx === 0 ? 0.05 : 0.35;
+        } else if (sessionIndex >= 6 && sessionIndex <= 9) {
+          const bladeSpec = RUNTIME_BLADES[sessionIndex - 6] ?? RUNTIME_BLADES[0];
+          const bx = bladeSpec?.xOffset ?? 0;
+          const base = t5Ref.current?.position.y ?? HOME_Y.t5;
+          const td = spatialStore.bladeTeardown;
+          const subOffsets = [0.094 + td * 0.37, 0.044 + td * 0.23, 0.022 + td * 0.1, 0.0];
+          wx = bx + 0.15;
+          wy = base + (subOffsets[idx] ?? 0);
+          wz = td * 0.3 + 0.24;
+        } else if (sessionIndex === 10) {
+          const base = t6Ref.current?.position.y ?? HOME_Y.t6;
+          const fan = spatialStore.slabFan;
+          const slabX = [-0.46 - fan * 0.14, 0, 0.46 + fan * 0.14];
+          const slabY = [0.042 + fan * 0.035, 0.042 + fan * 0.1, 0.042 + fan * 0.165];
+          wx = (slabX[idx] ?? 0) + 0.14;
+          wy = base + (slabY[idx] ?? 0.05);
+          wz = 0.26;
+        } else if (sessionIndex === 11) {
+          const base = t7Ref.current?.position.y ?? HOME_Y.t7;
+          wx = idx === 0 ? 0.58 : 0.14;
+          wy = base + (idx === 0 ? 0.04 : 0.06);
+          wz = idx === 0 ? 0.34 : 0.06;
+        } else if (sessionIndex === 12) {
+          const base = t7Ref.current?.position.y ?? HOME_Y.t7;
+          wx = idx === 0 ? 0.92 : 0.48;
+          wy = base + (idx === 0 ? 0.28 : 0.3);
+          wz = idx === 0 ? 0.42 : 0.18;
+        } else {
+          const base = t7Ref.current?.position.y ?? HOME_Y.t7;
+          wx = 0.86;
+          wy = base + 0.14;
+          wz = 0.56;
+        }
+
+        const [sx, sy] = projectToScreen(wx, wy, wz);
+        nextLeaders.push({
+          id: leader.id,
+          code: leader.code,
+          label: leader.label,
+          detail: leader.detail,
+          side: 'right',
+          screenX: sx,
+          screenY: sy,
+          visible: true,
+          active: Boolean(leader.highlight)
+        });
+      });
+    }
+
+    spatialStore.leaders = nextLeaders;
+    spatialStore.notifyLeaders();
+
+    if (moving) {
+      invalidate();
+    }
+  });
+
+  return (
+    <>
+      <color attach="background" args={['#0A0B0E']} />
+      <fog attach="fog" args={['#0A0B0E', 10, 24]} />
+
+      <directionalLight position={[-5, 7, 5]} intensity={2.45} color="#fff6eb" />
+      <directionalLight position={[5.5, 3.2, 2.5]} intensity={0.85} color="#cbd5e1" />
+      <directionalLight position={[2.2, 3.5, -5.5]} intensity={1.25} color="#ffdfb8" />
+
+      <mesh position={[0, -0.88, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[28, 28]} />
+        <meshStandardMaterial
+          map={floorTileMap}
+          roughness={0.82}
+          metalness={0.18}
+          envMap={studio.envTexture}
+          envMapIntensity={0.35}
+        />
+      </mesh>
+
+      <mesh position={[0, -0.876, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[3.5, 2.7]} />
+        <meshBasicMaterial map={floorShadowMap} transparent depthWrite={false} />
+      </mesh>
+
+      <group ref={stackRootRef}>
+        <group ref={t1Ref}>
+          <Tier1EdgeMeshChassis materials={materials} />
+        </group>
+        <group ref={t2Ref}>
+          <Tier2PolyglotPersistence materials={materials} />
+        </group>
+        <group ref={t3Ref}>
+          <Tier3BrokerMessagingBus materials={materials} />
+        </group>
+        <group ref={t4Ref}>
+          <Tier4StreamIngestionRotor materials={materials} />
+        </group>
+        <group ref={t5Ref}>
+          <Tier5PolyglotComputeBay materials={materials} onSelectBlade={onSelectBladeSession} />
+        </group>
+        <group ref={t6Ref}>
+          <Tier6HybridGroundingMatrix materials={materials} />
+        </group>
+        <group ref={t7Ref}>
+          <Tier7ControlPlaneCanopy materials={materials} />
+        </group>
+      </group>
+    </>
+  );
+}
+
+export function ArchitectureStackScene({
+  isDocumentVisible,
+  onSelectBladeSession
+}: StackSceneProps) {
+  const rootTarget =
+    typeof document !== 'undefined' ? (document.getElementById('root') ?? undefined) : undefined;
+
+  return (
+    <div className="fixed inset-0 z-0 h-dvh w-full">
+      <Canvas
+        dpr={1}
+        shadows={false}
+        frameloop={isDocumentVisible ? 'demand' : 'never'}
+        camera={{ fov: 32, position: [4.35, 2.35, 5.15], near: 0.1, far: 44 }}
+        gl={{
+          antialias: true,
+          powerPreference: 'low-power',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 0.98
+        }}
+        eventSource={rootTarget}
+        eventPrefix="client"
+      >
+        <StackRigAndAssembly onSelectBladeSession={onSelectBladeSession} />
+      </Canvas>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_75%_at_50%_50%,transparent_48%,rgba(4,5,8,0.58)_100%)]"
+      />
+    </div>
+  );
+}

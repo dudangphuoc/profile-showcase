@@ -1,0 +1,37 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: profile-tls
+  namespace: profile
+spec:
+  secretName: profile-tls
+  dnsNames:
+    - profile.hexbox.vn
+  issuerRef:
+    name: letsencrypt-prod-dns01
+    kind: ClusterIssuer
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: profile
+  namespace: profile
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: "web,websecure"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - profile.hexbox.vn
+      secretName: profile-tls
+  rules:
+    - host: profile.hexbox.vn
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: profile-web
+                port:
+                  number: 80
