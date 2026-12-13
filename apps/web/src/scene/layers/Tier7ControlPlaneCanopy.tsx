@@ -200,7 +200,7 @@ export function Tier7ControlPlaneCanopy({ materials }: LayerCommonProps) {
     let moving = false;
 
     const step = (curr: number, target: number): number => {
-      if (Math.abs(target - curr) < 0.002) {
+      if (Math.abs(target - curr) < 0.002 || alpha >= 1) {
         return target;
       }
       moving = true;

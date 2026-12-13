@@ -254,7 +254,7 @@ function ComputeBladeUnit({
     }
 
     const step = (curr: number, target: number): number => {
-      if (Math.abs(target - curr) < 0.003) {
+      if (Math.abs(target - curr) < 0.003 || alpha >= 1) {
         return target;
       }
       moving = true;

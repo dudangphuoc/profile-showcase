@@ -125,7 +125,7 @@ async function waitForSessionSettle(page, expectedCode) {
               Math.abs(sheetTop - prevSheetTop) <= 1
             ) {
               stableCount += 1;
-              if (stableCount >= 2) {
+              if (stableCount >= 1) {
                 resolve();
                 return;
               }
@@ -370,7 +370,26 @@ async function measureUpperSeamDelta(page, viewport, headerBottom, stageMinY) {
   }, base64);
 }
 
-async function runMobileViewportSweep(browser, vp, targetUrl, liveUrl, saveShotsDir) {
+function launchBrowser(executablePath) {
+  return chromium.launch({
+    executablePath,
+    headless: true,
+    args: [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu-vsync',
+      '--disable-background-timer-throttling',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-webgl',
+      '--ignore-gpu-blocklist'
+    ]
+  });
+}
+
+async function runMobileViewportSweep(executablePath, vp, targetUrl, liveUrl, saveShotsDir) {
+  const browser = await launchBrowser(executablePath);
   const context = await browser.newContext({
     viewport: vp,
     deviceScaleFactor: 1,
@@ -460,6 +479,7 @@ async function runMobileViewportSweep(browser, vp, targetUrl, liveUrl, saveShots
     return { failures, rows };
   } finally {
     await context.close();
+    await browser.close();
   }
 }
 
@@ -471,7 +491,6 @@ if (saveShotsDir) {
 }
 
 let staticHandle = null;
-let browser = null;
 
 try {
   let targetUrl = liveUrl;
@@ -480,43 +499,33 @@ try {
     targetUrl = staticHandle.url;
   }
 
-  browser = await chromium.launch({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-webgl',
-      '--ignore-gpu-blocklist'
-    ]
-  });
-
   const desktopTask = saveShotsDir
     ? (async () => {
-        const desktopCtx = await browser.newContext({
+        const desktopBrowser = await launchBrowser(chromePath);
+        const desktopCtx = await desktopBrowser.newContext({
           viewport: { width: 1440, height: 900 },
-          deviceScaleFactor: 1
+          deviceScaleFactor: 1,
+          reducedMotion: 'reduce'
         });
         try {
           const desktopPage = await desktopCtx.newPage();
           await desktopPage.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
-          await desktopPage.waitForTimeout(800);
+          await desktopPage.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+          await waitTwoFrames(desktopPage);
           const prefix = liveUrl ? 'live' : 'local';
           await desktopPage.screenshot({
             path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
           });
         } finally {
           await desktopCtx.close();
+          await desktopBrowser.close();
         }
       })()
     : Promise.resolve();
 
   const [viewportResults] = await Promise.all([
     Promise.all(
-      MOBILE_VIEWPORTS.map((vp) => runMobileViewportSweep(browser, vp, targetUrl, liveUrl, saveShotsDir))
+      MOBILE_VIEWPORTS.map((vp) => runMobileViewportSweep(chromePath, vp, targetUrl, liveUrl, saveShotsDir))
     ),
     desktopTask
   ]);
@@ -553,9 +562,6 @@ try {
     `verify-mobile-ui: PASS (2 viewports x 14 sessions Peek+Expanded + 3 dialog tabs = 62 checks, strict ±1px, 0 clipping/truncation, 0 3D overlap, maxUpperSeamDelta=${worstDelta})`
   );
 } finally {
-  if (browser) {
-    await browser.close();
-  }
   if (staticHandle) {
     staticHandle.server.close();
   }

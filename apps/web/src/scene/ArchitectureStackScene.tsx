@@ -137,7 +137,7 @@ function StackRigAndAssembly({
 
     const trackLerp = (current: number, target: number, factor: number, epsilon = 0.003): number => {
       const diff = Math.abs(target - current);
-      if (diff < epsilon) {
+      if (diff < epsilon || factor >= 1) {
         return target;
       }
       moving = true;

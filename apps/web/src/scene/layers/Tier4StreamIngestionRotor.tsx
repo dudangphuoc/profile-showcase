@@ -159,7 +159,7 @@ export function Tier4StreamIngestionRotor({ materials }: LayerCommonProps) {
     }
     const targetY = spatialStore.finLift * 0.075;
     const diff = Math.abs(targetY - frontFinBankRef.current.position.y);
-    if (diff < 0.002) {
+    if (diff < 0.002 || alpha >= 1) {
       frontFinBankRef.current.position.y = targetY;
       return;
     }
