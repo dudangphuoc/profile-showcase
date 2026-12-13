@@ -439,63 +439,49 @@ if (saveShotsDir) {
   mkdirSync(saveShotsDir, { recursive: true });
 }
 
-let staticHandle = null;
-let browser = null;
+const CHROMIUM_ARGS = [
+  '--headless=new',
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu-vsync',
+  '--disable-background-timer-throttling',
+  '--disable-extensions',
+  '--disable-default-apps',
+  '--mute-audio',
+  '--no-first-run',
+  '--use-gl=angle',
+  '--use-angle=swiftshader',
+  '--enable-webgl',
+  '--ignore-gpu-blocklist'
+];
 
-try {
-  let targetUrl = liveUrl;
-  if (!targetUrl) {
-    staticHandle = await startStaticServer();
-    targetUrl = staticHandle.url;
-  }
-
-  browser = await chromium.launch({
+async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix, captureDesktop) {
+  const browser = await chromium.launch({
     executablePath: chromePath,
     headless: true,
-    args: [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu-vsync',
-      '--disable-background-timer-throttling',
-      '--disable-extensions',
-      '--disable-default-apps',
-      '--mute-audio',
-      '--no-first-run',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-webgl',
-      '--ignore-gpu-blocklist'
-    ]
+    args: CHROMIUM_ARGS
   });
 
-  const context = await browser.newContext({
-    viewport: MOBILE_VIEWPORTS[0],
-    deviceScaleFactor: 1,
-    reducedMotion: 'reduce'
-  });
-  const page = await context.newPage();
+  const failures = [];
+  const rows = [];
 
-  if (!liveUrl) {
-    await page.route(
-      (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
-      (route) => route.abort()
-    );
-  }
+  try {
+    const context = await browser.newContext({
+      viewport: vp,
+      deviceScaleFactor: 1,
+      reducedMotion: 'reduce'
+    });
+    const page = await context.newPage();
 
-  await page.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
-  await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
-
-  const allFailures = [];
-  const summaryRows = [];
-  const prefix = liveUrl ? 'live' : 'local';
-
-  for (let vpIdx = 0; vpIdx < MOBILE_VIEWPORTS.length; vpIdx += 1) {
-    const vp = MOBILE_VIEWPORTS[vpIdx];
-    if (vpIdx > 0) {
-      await page.setViewportSize(vp);
-      await waitDomCommit(page);
+    if (!liveUrl) {
+      await page.route(
+        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+        (route) => route.abort()
+      );
     }
+
+    await page.goto(targetUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
+    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
       const code = String(idx + 1).padStart(2, '0');
@@ -508,7 +494,7 @@ try {
 
       const peekLabel = `${vp.width}x${vp.height} S${code} Peek`;
       const peekAudit = await auditDomAndPixels(page, peekLabel, true, idx === 0 || idx === 6 || idx === 11);
-      allFailures.push(...peekAudit.failures);
+      failures.push(...peekAudit.failures);
 
       if (saveShotsDir && (idx === 0 || idx === 6)) {
         await page.screenshot({
@@ -523,7 +509,7 @@ try {
         });
       }
 
-      summaryRows.push({
+      rows.push({
         vp: `${vp.width}x${vp.height}`,
         session: `S${code}`,
         state: 'Peek',
@@ -549,9 +535,9 @@ try {
       const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
       const expAudit = await auditDomAndPixels(page, expLabel, true, false);
       if (!expAudit.expanded) {
-        allFailures.push(`${expLabel}: sheet did not enter expanded state`);
+        failures.push(`${expLabel}: sheet did not enter expanded state`);
       }
-      allFailures.push(...expAudit.failures);
+      failures.push(...expAudit.failures);
 
       if (saveShotsDir && idx === 11) {
         await page.screenshot({
@@ -560,7 +546,7 @@ try {
         });
       }
 
-      summaryRows.push({
+      rows.push({
         vp: `${vp.width}x${vp.height}`,
         session: `S${code}`,
         state: 'Expanded',
@@ -592,28 +578,59 @@ try {
       await page.getByRole('tab', { name: tabName, exact: true }).click();
       await waitDomCommit(page);
       const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false, false);
-      allFailures.push(...tabAudit.failures);
+      failures.push(...tabAudit.failures);
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
     await waitDomCommit(page);
+
+    if (captureDesktop && saveShotsDir) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+          })
+      );
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
+      });
+    }
+
+    await context.close();
+  } finally {
+    await browser.close();
   }
 
-  if (saveShotsDir) {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
-        })
-    );
-    await page.screenshot({
-      animations: 'disabled',
-      path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
-    });
+  return { failures, rows };
+}
+
+let staticHandle = null;
+
+try {
+  let targetUrl = liveUrl;
+  if (!targetUrl) {
+    staticHandle = await startStaticServer();
+    targetUrl = staticHandle.url;
   }
 
-  await context.close();
+  const prefix = liveUrl ? 'live' : 'local';
+  const results = await Promise.all(
+    MOBILE_VIEWPORTS.map((vp, idx) =>
+      verifyMobileViewport(
+        vp,
+        targetUrl,
+        liveUrl,
+        saveShotsDir,
+        prefix,
+        idx === MOBILE_VIEWPORTS.length - 1
+      )
+    )
+  );
+
+  const allFailures = results.flatMap((res) => res.failures);
+  const summaryRows = results.flatMap((res) => res.rows);
 
   if (allFailures.length > 0) {
     console.error(`verify-mobile-ui FAILED (${allFailures.length} violations):`);
@@ -640,9 +657,6 @@ try {
     `verify-mobile-ui: PASS (56 Peek+Expanded pixel-verified 3D states + 6 dialog tabs = 62 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, maxUpperSeamDelta=${worstDelta})`
   );
 } finally {
-  if (browser) {
-    await browser.close();
-  }
   if (staticHandle) {
     staticHandle.server.close();
   }
