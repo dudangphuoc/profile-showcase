@@ -1,5 +1,6 @@
 export interface GeneratedCvMeta {
   filename: string;
-  pageCount: string;
+  pageCount: number;
   matchedKeywords: string;
+  previewUrl: string;
 }

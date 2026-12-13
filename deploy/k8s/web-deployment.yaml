@@ -29,6 +29,13 @@ data:
         proxy_pass http://copilot.copilot.svc.cluster.local:8080;
       }
 
+      location ^~ /api/ {
+        types {}
+        default_type application/json;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        return 404 '{"error":"not-found"}';
+      }
+
       location ^~ /assets/ {
         proxy_http_version 1.1;
         proxy_set_header Host $proxy_host;
@@ -36,6 +43,15 @@ data:
         proxy_hide_header Cache-Control;
         add_header Cache-Control "public, max-age=31536000, immutable";
         proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/assets/;
+      }
+
+      location ^~ /fonts/ {
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_intercept_errors off;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/fonts/;
       }
 
       location = /copilot-runtime.json {
@@ -54,6 +70,14 @@ data:
         proxy_hide_header Cache-Control;
         add_header Cache-Control "no-store, no-cache, must-revalidate" always;
         proxy_pass http://minio.default.svc.cluster.local:9000/profile-site/content/;
+      }
+
+      location ~* \.(?:pdf|js|mjs|css|map|json|woff2?|ttf|otf|png|jpe?g|webp|svg|ico|wasm)$ {
+        rewrite ^ /profile-site$uri break;
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_intercept_errors off;
+        proxy_pass http://minio.default.svc.cluster.local:9000;
       }
 
       location = / {

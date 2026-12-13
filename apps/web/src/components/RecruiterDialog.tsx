@@ -1,16 +1,16 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Check, CheckCircle2, Copy, Download, Mail, Send, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CONVERSATION_SUGGESTIONS } from '../data/showcaseData';
 import { cn } from '../lib/cn';
 import { streamCopilotChat } from '../lib/copilotClient';
-import { generatePrintableTailoredCv } from '../lib/cvPrintBuilder';
 import type { ChatMessage } from '../types/ChatMessage';
 import type { DialogTabId } from '../types/DialogTabId';
 import type { GeneratedCvMeta } from '../types/GeneratedCvMeta';
 import type { RecruiterDialogProps } from '../types/RecruiterDialogProps';
+import { MarkdownMessage } from './MarkdownMessage';
 
 export function RecruiterDialog({
   open,
@@ -35,6 +35,31 @@ export function RecruiterDialog({
   const [generating, setGenerating] = useState(false);
   const [cvNotice, setCvNotice] = useState('');
   const [cvMeta, setCvMeta] = useState<GeneratedCvMeta | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+
+  const revokeActivePreviewUrl = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!open && previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+      setCvMeta(null);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
@@ -107,6 +132,7 @@ export function RecruiterDialog({
   const handleGenerateCv = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setCvNotice('');
+    revokeActivePreviewUrl();
     setCvMeta(null);
 
     if (jobDescription.trim().length < 30) {
@@ -118,30 +144,27 @@ export function RecruiterDialog({
 
     setGenerating(true);
     try {
-      const { html, meta } = await generatePrintableTailoredCv(jobDescription.trim(), targetRole);
-      const printWindow = window.open('', '_blank', 'noopener,noreferrer');
-      if (printWindow) {
-        printWindow.document.open();
-        printWindow.document.write(html);
-        printWindow.document.close();
-        printWindow.focus();
-        window.setTimeout(() => {
-          printWindow.print();
-        }, 250);
-      } else {
-        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = 'CV_Vu_Vo_Hoang.html';
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
-      setCvMeta(meta);
+      const { generateTailoredCvPdf } = await import('../lib/cvPdfBuilder');
+      const generated = await generateTailoredCvPdf(jobDescription.trim(), targetRole);
+      const blob = new Blob([new Uint8Array(generated.pdfBytes)], { type: 'application/pdf' });
+      const previewUrl = URL.createObjectURL(blob);
+      previewUrlRef.current = previewUrl;
+
+      const anchor = document.createElement('a');
+      anchor.href = previewUrl;
+      anchor.download = generated.filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+
+      setCvMeta({
+        filename: generated.filename,
+        pageCount: generated.pageCount,
+        matchedKeywords: generated.matchedKeywords,
+        previewUrl
+      });
     } catch {
-      setCvNotice('Unable to prepare the résumé right now. Please try again shortly.');
+      setCvNotice('Unable to prepare the A4 PDF résumé right now. Please try again shortly.');
     } finally {
       setGenerating(false);
     }
@@ -246,13 +269,23 @@ export function RecruiterDialog({
                   <div
                     key={message.id}
                     className={cn(
-                      'rounded-lg px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap',
+                      'rounded-lg px-3.5 py-2.5 text-sm leading-relaxed',
                       message.role === 'user'
-                        ? 'ml-10 border border-[#D97706]/40 bg-[#D97706]/10 text-[#F3F4F6]'
+                        ? 'ml-10 whitespace-pre-wrap border border-[#D97706]/40 bg-[#D97706]/10 text-[#F3F4F6]'
                         : 'mr-6 border border-white/10 bg-[#14161C] text-[#D1D5DB]'
                     )}
                   >
-                    {message.text || (asking ? 'Thinking...' : '')}
+                    {message.role === 'assistant' ? (
+                      message.text ? (
+                        <MarkdownMessage content={message.text} />
+                      ) : asking ? (
+                        'Thinking...'
+                      ) : (
+                        ''
+                      )
+                    ) : (
+                      message.text
+                    )}
                   </div>
                 ))}
               </div>
@@ -283,7 +316,7 @@ export function RecruiterDialog({
 
             <Tabs.Content value="cv" className="overflow-y-auto p-5">
               <p className="text-xs leading-relaxed text-[#9CA3AF]">
-                Share a role description to open a print-ready A4 PDF résumé focused on matching production systems and architecture.
+                Share a role description to generate and download a focused 2-page A4 PDF résumé aligned with matching production systems and architecture.
               </p>
 
               <form onSubmit={handleGenerateCv} className="mt-4 space-y-3.5">
@@ -321,7 +354,7 @@ export function RecruiterDialog({
                   className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-60"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  {generating ? 'Preparing Résumé...' : 'Prepare & Save A4 PDF'}
+                  {generating ? 'Generating A4 PDF...' : 'Generate & Download A4 PDF'}
                 </button>
               </form>
 
@@ -334,15 +367,30 @@ export function RecruiterDialog({
 
                 {cvMeta && (
                   <div className="rounded-md border border-[#D97706]/35 bg-[#D97706]/10 p-3.5 text-xs text-[#F3F4F6]">
-                    <div className="flex items-center gap-2 font-semibold">
-                      <CheckCircle2 className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
-                      Opened print preview for {cvMeta.filename}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-semibold">
+                        <CheckCircle2 className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
+                        Downloaded {cvMeta.filename} ({cvMeta.pageCount}-page A4 PDF)
+                      </div>
+                      <a
+                        href={cvMeta.previewUrl}
+                        download={cvMeta.filename}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#0E1015] px-2.5 py-1 text-[11px] font-medium text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Download PDF Again
+                      </a>
                     </div>
                     {cvMeta.matchedKeywords && (
-                      <p className="mt-1 text-[11px] text-[#D1D5DB]">
+                      <p className="mt-1.5 text-[11px] text-[#D1D5DB]">
                         Highlighted focus: {cvMeta.matchedKeywords}
                       </p>
                     )}
+                    <iframe
+                      src={cvMeta.previewUrl}
+                      title="Tailored CV PDF Preview"
+                      className="mt-3 h-72 w-full rounded border border-white/10 bg-white"
+                    />
                   </div>
                 )}
               </div>
