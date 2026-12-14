@@ -49,14 +49,14 @@ const TEST_CASES = [
     targetRole: 'Staff .NET Cloud Architect',
     jobDescription: 'Hiring a Staff .NET / C# Architect to lead multi-tenant SaaS on AWS, Kubernetes, PostgreSQL, SQL Server, RabbitMQ, and OpenTelemetry.',
     summaryOverride:
-      '## Tailored Summary\n- **Senior Software Engineer** with 8+ years building *.NET* and multi-tenant platforms on `AWS` and Kubernetes.\n- Delivered 2,000+ merchant POS infrastructure with 80%+ faster onboarding and resilient cloud operations.'
+      '## Tailored Summary\n- **Senior Software Engineer** with .NET/C# and Golang building *.NET* multi-tenant platforms on `AWS` and Kubernetes.\n- Delivered 2,000+ merchant POS infrastructure with 80%+ faster onboarding and resilient cloud operations.'
   },
   {
     id: 'long-go-node-ai-rag',
     targetRole: 'Staff Distributed Systems & AI Engineer',
     jobDescription: LONG_AI_GO_NODE_JD,
     summaryOverride:
-      '**Staff-level Engineer** with 8+ years across .NET, Node.js, Golang, Python, and AI-driven distributed systems. Architected a 2,000+ merchant multi-tenant ecosystem with MAF multi-agent workflows, Hybrid RAG (Qdrant + Memgraph), and 100K-device real-time IoT ingestion on AWS and Kubernetes.'
+      '**Staff-level Engineer** with 8+ years across .NET / C#, Node.js, Golang, Python, and AI-driven distributed systems. Architected a 2,000+ merchant multi-tenant ecosystem with MAF multi-agent workflows, Hybrid RAG (Qdrant + Memgraph), and 100K-device real-time IoT ingestion on AWS and Kubernetes.'
   }
 ];
 
@@ -138,6 +138,9 @@ try {
 
     if (doc.summary.includes('**') || doc.summary.includes('##') || doc.summary.includes('`')) {
       throw new Error(`[${tc.id}] Markdown tokens remained in summary: ${doc.summary}`);
+    }
+    if (tc.summaryOverride?.includes('C#') && (!doc.summary.includes('C#') || /\.NET\/C(?:[,\s]|$)/.test(doc.summary))) {
+      throw new Error(`[${tc.id}] C# hash character was stripped in summary: ${doc.summary}`);
     }
 
     const serializedDoc = JSON.stringify(doc);

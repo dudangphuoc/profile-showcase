@@ -61,7 +61,7 @@ jobs:
           p3=$!
           aws s3 cp content/profile.json "s3://${S3_BUCKET_SITE}/content/profile.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
           p4=$!
-          aws s3 cp apps/web/dist/favicon.svg "s3://${S3_BUCKET_SITE}/favicon.svg" --content-type "image/svg+xml" --cache-control "public, max-age=3600" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          aws s3 cp apps/web/dist/favicon.svg "s3://${S3_BUCKET_SITE}/favicon.svg" --content-type "image/svg+xml" --cache-control "no-cache" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
           p5=$!
           wait "$p1"
           wait "$p2"

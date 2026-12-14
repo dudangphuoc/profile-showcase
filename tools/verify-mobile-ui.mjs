@@ -677,18 +677,27 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         })
     );
 
-    const faviconResp = await page.request.get(new URL('/favicon.svg', targetUrl).href);
+    const faviconHref = await page.evaluate(
+      () => document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '/favicon.svg'
+    );
+    const faviconResp = await page.request.get(new URL(faviconHref, targetUrl).href);
     meta.faviconStatus = faviconResp.status();
     meta.faviconContentType = faviconResp.headers()['content-type'] ?? '';
     const faviconText = await faviconResp.text();
     if (meta.faviconStatus !== 200) {
-      failures.push(`desktop: /favicon.svg returned HTTP ${meta.faviconStatus}`);
+      failures.push(`desktop: ${faviconHref} returned HTTP ${meta.faviconStatus}`);
     }
     if (!meta.faviconContentType.toLowerCase().includes('image/svg+xml')) {
-      failures.push(`desktop: /favicon.svg content-type "${meta.faviconContentType}" missing image/svg+xml`);
+      failures.push(`desktop: ${faviconHref} content-type "${meta.faviconContentType}" missing image/svg+xml`);
     }
-    if (!faviconText.includes('#09090b') || !faviconText.includes('#f4f4f5') || !faviconText.includes('#a78bfa')) {
-      failures.push('desktop: /favicon.svg missing required hexbox palette fills (#09090b, #f4f4f5, #a78bfa)');
+    if (
+      !faviconText.includes('#09090b') ||
+      !faviconText.includes('#f4f4f5') ||
+      !faviconText.includes('#a78bfa') ||
+      !faviconText.includes('<circle') ||
+      !faviconText.includes('<path')
+    ) {
+      failures.push(`desktop: ${faviconHref} missing required stroke profile SVG elements or hexbox palette`);
     }
 
     const desktopCheck = await page.evaluate(() => {
