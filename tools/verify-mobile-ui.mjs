@@ -896,6 +896,75 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
   return { failures, rows };
 }
 
+async function verifyDesktopRetinaDpr(browser, targetUrl, isLive) {
+  const failures = [];
+  let canvasRes = '';
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    reducedMotion: 'reduce'
+  });
+  try {
+    const page = await context.newPage();
+    if (!isLive) {
+      await page.route(
+        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+        (route) => route.abort()
+      );
+    }
+    await page.goto(targetUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
+    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const deadline = performance.now() + 3000;
+          const tick = () => {
+            const stage = document.querySelector('[data-stage-canvas]');
+            const canvas = document.querySelector('[data-stage-canvas] canvas');
+            if (
+              (stage?.dataset.stageSession === '01' && canvas && canvas.width > 1000) ||
+              performance.now() >= deadline
+            ) {
+              window.requestAnimationFrame(() => resolve());
+              return;
+            }
+            window.requestAnimationFrame(tick);
+          };
+          window.requestAnimationFrame(tick);
+        })
+    );
+    const check01 = await auditCanvasRetinaDpr(page, 'desktop retina bay 01');
+    failures.push(...check01.failures);
+    canvasRes = `${check01.width}x${check01.height}@${check01.dpr}x`;
+
+    await page.evaluate((p) => {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
+    }, SESSION_STOPS[7]);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const deadline = performance.now() + 900;
+          const tick = () => {
+            const stage = document.querySelector('[data-stage-canvas]');
+            if (stage?.dataset.stageSession === '08' || performance.now() >= deadline) {
+              window.requestAnimationFrame(() => resolve());
+              return;
+            }
+            window.requestAnimationFrame(tick);
+          };
+          window.requestAnimationFrame(tick);
+        })
+    );
+    const check08 = await auditCanvasRetinaDpr(page, 'desktop retina bay 08');
+    failures.push(...check08.failures);
+    canvasRes = `${check08.width}x${check08.height}@${check08.dpr}x`;
+  } finally {
+    await context.close();
+  }
+  return { failures, canvasRes };
+}
+
 async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefix, mockRequests) {
   const failures = [];
   const meta = {
@@ -924,7 +993,7 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
 
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: shotsDir ? 2 : 1,
     reducedMotion: 'reduce',
     acceptDownloads: true
   });
@@ -1577,21 +1646,45 @@ try {
     mockRequests = staticHandle.mockRequests;
   }
 
+  const slice = (process.env.VERIFY_SLICE ?? 'all').trim().toLowerCase();
+  const runMobile = slice === 'all' || slice === 'mobile';
+  const runDesktop = slice === 'all' || slice === 'desktop';
+
   [sharedBrowserA, sharedBrowserB] = await Promise.all([
     chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
     chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS })
   ]);
 
   const prefix = liveUrl ? 'live' : 'local';
-  const [mobile360, mobile390, desktopResult] = await Promise.all([
-    verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
-    verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
-    verifyDesktopAndFlows(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
-  ]);
+  const tasks = [];
+  if (runMobile) {
+    tasks.push(
+      verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
+      verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
+    );
+  } else {
+    tasks.push(Promise.resolve({ failures: [], rows: [] }), Promise.resolve({ failures: [], rows: [] }));
+  }
+  if (runDesktop) {
+    tasks.push(
+      verifyDesktopAndFlows(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests),
+      verifyDesktopRetinaDpr(sharedBrowserB, targetUrl, Boolean(liveUrl))
+    );
+  } else {
+    tasks.push(
+      Promise.resolve({ failures: [], meta: null }),
+      Promise.resolve({ failures: [], canvasRes: '' })
+    );
+  }
+
+  const [mobile360, mobile390, desktopResult, retinaResult] = await Promise.all(tasks);
 
   const mobileResults = [mobile360, mobile390];
-
-  const allFailures = [...mobileResults.flatMap((res) => res.failures), ...desktopResult.failures];
+  const allFailures = [
+    ...mobileResults.flatMap((res) => res.failures),
+    ...desktopResult.failures,
+    ...retinaResult.failures
+  ];
   const summaryRows = mobileResults.flatMap((res) => res.rows);
 
   if (allFailures.length > 0) {
@@ -1605,15 +1698,23 @@ try {
   if (process.env.PRINT_SWEEP_TABLE === '1') {
     console.log(JSON.stringify({ desktopMeta: desktopResult.meta, rows: summaryRows }, null, 2));
   }
-  const minGapHdr = Math.min(
-    ...summaryRows.map((row) => (typeof row.gapHdr === 'number' ? row.gapHdr : 999))
-  );
-  const minGapSheet = Math.min(
-    ...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999))
-  );
-  console.log(
-    `verify-mobile-ui: PASS (64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs/scroll + desktop 16-dock/corridor/dpr/xray-diff/theme/favicon/scrollbar/wheel-scroll-bottom/chat-reload/16-sled-tour/hotswap/idle = 86 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, minCorridorGap=${desktopResult.meta.minCorridorGap}px, maxRackRight=${desktopResult.meta.maxRackRight}px, canvasRes=${desktopResult.meta.canvasRes}, xrayDiffPct=${desktopResult.meta.xrayDiffPct}%, idleDraws=${desktopResult.meta.idleDraws}, activeSledZ=${desktopResult.meta.activeSledZ}, askWheelTop=${desktopResult.meta.askWheelScrollTop}px, cvWheelTop=${desktopResult.meta.cvWheelScrollTop}px, cvBottom=${desktopResult.meta.cvReachedBottom}, contactBottom=${desktopResult.meta.contactReachedBottom}, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
-  );
+  const minGapHdr = summaryRows.length
+    ? Math.min(...summaryRows.map((row) => (typeof row.gapHdr === 'number' ? row.gapHdr : 999)))
+    : 0;
+  const minGapSheet = summaryRows.length
+    ? Math.min(...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999)))
+    : 0;
+  if (slice === 'mobile') {
+    console.log(
+      `verify-mobile-ui [mobile]: PASS (64 Peek+Expanded + 2 EXPLODE + 6 mobile dialog tabs/scroll, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px)`
+    );
+  } else {
+    const dm = desktopResult.meta;
+    const canvasRes = retinaResult.canvasRes || dm.canvasRes;
+    console.log(
+      `verify-mobile-ui${slice === 'all' ? '' : ` [${slice}]`}: PASS (${slice === 'all' ? '64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs/scroll + ' : ''}desktop 16-dock/corridor/dpr/xray-diff/theme/favicon/scrollbar/wheel-scroll-bottom/chat-reload/16-sled-tour/hotswap/idle${slice === 'all' ? ' = 86 checks' : ''}, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, minCorridorGap=${dm.minCorridorGap}px, maxRackRight=${dm.maxRackRight}px, canvasRes=${canvasRes}, xrayDiffPct=${dm.xrayDiffPct}%, idleDraws=${dm.idleDraws}, activeSledZ=${dm.activeSledZ}, askWheelTop=${dm.askWheelScrollTop}px, cvWheelTop=${dm.cvWheelScrollTop}px, cvBottom=${dm.cvReachedBottom}, contactBottom=${dm.contactReachedBottom}, cameraTravel=${dm.totalCameraTravel}u, distinctWaypoints=${dm.distinctWaypoints}/16, title="${dm.title}", favicon=${dm.faviconStatus}, sessionKey="${dm.persistedSessionKey}")`
+    );
+  }
 } finally {
   await Promise.all([
     sharedBrowserA?.close().catch(() => {}),
