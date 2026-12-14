@@ -24,6 +24,17 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     envMapIntensity: 1.12
   });
 
+  const sledFaceplate = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#252730'),
+    metalness: 0.72,
+    roughness: 0.32,
+    roughnessMap: brushed.roughnessMap,
+    bumpMap: brushed.bumpMap,
+    bumpScale: 0.0012,
+    envMap: envTexture,
+    envMapIntensity: 1.18
+  });
+
   const titaniumBrushed = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#D4D8E2'),
     metalness: 0.94,
@@ -47,6 +58,8 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     color: new THREE.Color('#ffffff'),
     map: pcb.colorMap,
     roughnessMap: pcb.roughnessMap,
+    emissive: new THREE.Color('#3b1d7a'),
+    emissiveIntensity: 0.04,
     metalness: 0.3,
     roughness: 0.5,
     envMap: envTexture,
@@ -55,6 +68,8 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
 
   const goldPin = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#E2BE5B'),
+    emissive: new THREE.Color('#b45309'),
+    emissiveIntensity: 0,
     metalness: 1.0,
     roughness: 0.2,
     envMap: envTexture,
@@ -100,6 +115,7 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     obsidianChassis,
     obsidianCover,
     obsidianPanel,
+    sledFaceplate,
     titaniumBrushed,
     titaniumDark,
     pcbBoard,
@@ -121,6 +137,7 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     obsidianChassis,
     obsidianCover,
     obsidianPanel,
+    sledFaceplate,
     titaniumBrushed,
     titaniumDark,
     pcbBoard,

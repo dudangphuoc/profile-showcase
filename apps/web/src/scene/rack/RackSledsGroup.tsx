@@ -42,10 +42,22 @@ export function RackSledsGroup({
         new THREE.Vector3(0.46, 0.032, 0.05),
         new THREE.Vector3(0.16, 0.024, -0.52)
       ],
-      0.009,
+      0.011,
       14,
       6
     );
+    const internalFiberCross = createFiberTubeGeometry(
+      [
+        new THREE.Vector3(-0.44, 0.008, 0.48),
+        new THREE.Vector3(-0.16, 0.026, 0.14),
+        new THREE.Vector3(0.12, 0.022, -0.22),
+        new THREE.Vector3(-0.04, 0.014, -0.52)
+      ],
+      0.01,
+      14,
+      6
+    );
+    const internalBusTrace = chamferBox(0.92, 0.008, 0.028, 0.002);
 
     const oledScreen = chamferBox(0.32, 0.076, 0.012, 0.003);
     const breakerToggle = chamferBox(0.024, 0.042, 0.024, 0.003);
@@ -96,6 +108,8 @@ export function RackSledsGroup({
       heatsinkFin,
       heatsinkBase,
       internalFiber,
+      internalFiberCross,
+      internalBusTrace,
       oledScreen,
       breakerToggle,
       sfpCage,
@@ -175,6 +189,13 @@ export function RackSledsGroup({
         dummy.updateMatrix();
         kit.add('smd', geos.smdBlock, materials.goldPin, dummy.matrix);
       }
+
+      for (const tz of [-0.08, 0.28]) {
+        dummy.position.set(0, -0.047, tz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('pcb-trace', geos.internalBusTrace, materials.violetIdle, dummy.matrix);
+      }
     };
 
     const addSkivedHeatsink = (kit: GeometryKit, cx: number, cz: number, finCount = 8) => {
@@ -233,7 +254,7 @@ export function RackSledsGroup({
           dummy.position.set(bx, 0, 0.578);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
-          kit.add('blade-face', geos.bladeFace, materials.titaniumBrushed, dummy.matrix);
+          kit.add('blade-face', geos.bladeFace, materials.sledFaceplate, dummy.matrix);
 
           dummy.position.set(bx, -0.042, 0.6);
           dummy.updateMatrix();
@@ -277,7 +298,7 @@ export function RackSledsGroup({
             dummy.position.set(nx, ny, 0.582);
             dummy.rotation.set(0, 0, 0);
             dummy.updateMatrix();
-            kit.add('nvme-caddy', geos.nvmeCaddy, materials.obsidianPanel, dummy.matrix);
+            kit.add('nvme-caddy', geos.nvmeCaddy, materials.sledFaceplate, dummy.matrix);
 
             dummy.position.set(nx, ny - 0.016, 0.602);
             dummy.updateMatrix();
@@ -303,7 +324,7 @@ export function RackSledsGroup({
           dummy.position.set(cx, 0, 0.582);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
-          kit.add('ctrl-box', geos.controllerBox, materials.titaniumBrushed, dummy.matrix);
+          kit.add('ctrl-box', geos.controllerBox, materials.sledFaceplate, dummy.matrix);
           addSkivedHeatsink(kit, cx, 0.12, 7);
         }
         dummy.position.set(0, 0, 0.594);
@@ -334,9 +355,9 @@ export function RackSledsGroup({
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
           kit.add(
-            b % 2 === 0 ? 'poly-ti' : 'poly-dark',
+            b % 2 === 0 ? 'poly-face' : 'poly-dark',
             geos.polyBay,
-            b % 2 === 0 ? materials.titaniumBrushed : materials.obsidianPanel,
+            b % 2 === 0 ? materials.sledFaceplate : materials.obsidianPanel,
             dummy.matrix
           );
         }
@@ -381,7 +402,7 @@ export function RackSledsGroup({
           dummy.position.set(nx, 0, 0.582);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
-          kit.add('pos-node', geos.controllerBox, materials.titaniumBrushed, dummy.matrix);
+          kit.add('pos-node', geos.controllerBox, materials.sledFaceplate, dummy.matrix);
         }
         for (const mx of [-0.08, 0.08]) {
           dummy.position.set(mx, 0.006, 0.596);
@@ -404,7 +425,7 @@ export function RackSledsGroup({
         dummy.position.set(0.24, 0, 0.586);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
-        kit.add('hsm', geos.hsmVault, materials.titaniumBrushed, dummy.matrix);
+        kit.add('hsm', geos.hsmVault, materials.sledFaceplate, dummy.matrix);
 
         dummy.position.set(0.24, 0, 0.614);
         dummy.updateMatrix();
@@ -428,7 +449,7 @@ export function RackSledsGroup({
           dummy.position.set(px, 0, 0.586);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
-          kit.add('psu-unit', geos.psuUnit, materials.titaniumBrushed, dummy.matrix);
+          kit.add('psu-unit', geos.psuUnit, materials.sledFaceplate, dummy.matrix);
 
           dummy.position.set(px, -0.03, 0.625);
           dummy.updateMatrix();
@@ -496,6 +517,7 @@ export function RackSledsGroup({
             geometry={geos.internalFiber}
             material={idx === 0 ? materials.violetActive : materials.violetIdle}
           />
+          <mesh geometry={geos.internalFiberCross} material={materials.violetIdle} />
 
           <group
             ref={(el) => {

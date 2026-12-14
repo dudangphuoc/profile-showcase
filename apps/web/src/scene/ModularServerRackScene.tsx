@@ -112,6 +112,7 @@ function ServerRackRig({
 
   const smoothedProgressRef = useRef(0);
   const smoothedExplodeRef = useRef(0);
+  const smoothedXrayRef = useRef(0);
   const smoothedLookRef = useRef(new THREE.Vector3(0, 0, 0));
   const desiredCamRef = useRef(new THREE.Vector3(3.95, 0.48, 7.95));
   const desiredLookRef = useRef(new THREE.Vector3(0, 0, 0));
@@ -215,17 +216,34 @@ function ServerRackRig({
     const targetExplode = spatialStore.manualExplode !== null ? spatialStore.manualExplode : 0;
     smoothedExplodeRef.current = trackLerp(smoothedExplodeRef.current, targetExplode, alpha);
     const explode = smoothedExplodeRef.current;
-    const xray = spatialStore.xrayMode;
+    const targetXray = spatialStore.xrayMode ? 1 : 0;
+    smoothedXrayRef.current = trackLerp(smoothedXrayRef.current, targetXray, alpha, 0.002);
+    const xrayFactor = smoothedXrayRef.current;
 
-    const coverMat = materials.obsidianCover;
-    const targetOpacity = xray ? 0.16 : 1.0;
-    if (coverMat.transparent !== xray) {
-      coverMat.transparent = xray;
-      coverMat.depthWrite = !xray;
-      coverMat.needsUpdate = true;
-      moving = true;
+    const shellSpecs: Array<[THREE.MeshStandardMaterial, number]> = [
+      [materials.obsidianCover, 0.13],
+      [materials.obsidianChassis, 0.15],
+      [materials.obsidianPanel, 0.18],
+      [materials.sledFaceplate, 0.18]
+    ];
+    const shellTransparent = xrayFactor > 0.004;
+    const shellDepthWrite = !shellTransparent;
+    for (const [mat, minOpacity] of shellSpecs) {
+      if (mat.transparent !== shellTransparent || mat.depthWrite !== shellDepthWrite) {
+        mat.transparent = shellTransparent;
+        mat.depthWrite = shellDepthWrite;
+        mat.needsUpdate = true;
+        moving = true;
+      }
+      mat.opacity = THREE.MathUtils.lerp(1.0, minOpacity, xrayFactor);
     }
-    coverMat.opacity = trackLerp(coverMat.opacity, targetOpacity, alpha);
+
+    materials.pcbBoard.emissive.set('#3b1d7a');
+    materials.pcbBoard.emissiveIntensity = THREE.MathUtils.lerp(0.04, 0.62, xrayFactor);
+    materials.violetIdle.emissiveIntensity = THREE.MathUtils.lerp(0.3, 1.45, xrayFactor);
+    materials.violetActive.emissiveIntensity = THREE.MathUtils.lerp(1.45, 2.25, xrayFactor);
+    materials.goldPin.emissive.set('#b45309');
+    materials.goldPin.emissiveIntensity = THREE.MathUtils.lerp(0.0, 0.42, xrayFactor);
 
     if (lastActiveBayRef.current !== sessionIndex) {
       for (let i = 0; i < SLED_COUNT; i += 1) {
@@ -580,6 +598,14 @@ function ServerRackRig({
     spatialStore.leaders = nextLeaders;
     spatialStore.notifyLeaders();
 
+    if (!moving && typeof window !== 'undefined') {
+      const targetDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+      if (Math.abs(gl.getPixelRatio() - targetDpr) > 0.01) {
+        gl.setPixelRatio(targetDpr);
+        invalidate();
+      }
+    }
+
     if (moving) {
       invalidate();
     }
@@ -667,9 +693,6 @@ export function ModularServerRackScene({ isDocumentVisible }: StackSceneProps) {
   };
 
   const isWebDriver = typeof navigator !== 'undefined' && navigator.webdriver === true;
-  const forceAa =
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('aa') === '1';
-  const ciDpr = typeof window !== 'undefined' && window.innerWidth < 768 ? 0.5 : 0.35;
 
   return (
     <div
@@ -682,14 +705,14 @@ export function ModularServerRackScene({ isDocumentVisible }: StackSceneProps) {
       className="fixed inset-0 z-0 h-dvh w-full touch-pan-y"
     >
       <Canvas
-        dpr={isWebDriver && !forceAa ? ciDpr : 1}
+        dpr={[1, 2]}
         shadows={false}
         frameloop={isDocumentVisible ? 'demand' : 'never'}
         camera={{ fov: 34, position: [3.95, 0.48, 7.95], near: 0.1, far: 64 }}
         gl={{
           alpha: true,
-          antialias: !isWebDriver || forceAa,
-          powerPreference: 'low-power',
+          antialias: true,
+          powerPreference: 'high-performance',
           preserveDrawingBuffer: isWebDriver,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.08

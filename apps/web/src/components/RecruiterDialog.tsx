@@ -444,7 +444,7 @@ export function RecruiterDialog({
                     value={jobDescription}
                     onChange={(event) => setJobDescription(event.target.value)}
                     placeholder="Paste the job description or key engineering requirements (minimum 30 characters)..."
-                    className="dark-scrollbar mt-1.5 w-full overscroll-contain rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
+                    className="dark-scrollbar mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 
@@ -489,7 +489,7 @@ export function RecruiterDialog({
                     <iframe
                       src={`${cvMeta.previewUrl}#toolbar=0&navpanes=0`}
                       title="A4 CV PDF Preview"
-                      className="mt-3 h-72 w-full rounded border border-[#27272a] bg-white"
+                      className="pointer-events-none mt-3 h-72 w-full rounded border border-[#27272a] bg-white"
                     />
                   </div>
                 )}
@@ -589,7 +589,7 @@ export function RecruiterDialog({
                     value={contactMessage}
                     onChange={(event) => setContactMessage(event.target.value)}
                     placeholder="Share role scope, engineering stack, or inquiry details..."
-                    className="dark-scrollbar mt-1.5 w-full overscroll-contain rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
+                    className="dark-scrollbar mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 

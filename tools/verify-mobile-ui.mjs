@@ -174,7 +174,7 @@ function startStaticServer() {
           const resolvedThreadId = incomingThreadId || 'thr-wave6-persist-001';
           mockRequests.push({ turn: turnCounter, incomingThreadId, resolvedThreadId });
           const replyText =
-            turnCounter === 1
+            !incomingThreadId
               ? [
                   '### Distributed Architecture Breakdown',
                   '',
@@ -240,14 +240,14 @@ async function waitDomCommit(page) {
   );
 }
 
-async function waitForWheelScroll(page, selector, timeoutMs = 450) {
+async function waitForWheelScroll(page, selector, timeoutMs = 450, minTarget = 1) {
   await page.evaluate(
-    ({ sel, limit }) =>
+    ({ sel, limit, minTop }) =>
       new Promise((resolve) => {
         const deadline = performance.now() + limit;
         const tick = () => {
           const el = document.querySelector(sel);
-          if ((el && el.scrollTop > 0) || performance.now() >= deadline) {
+          if ((el && el.scrollTop >= minTop) || performance.now() >= deadline) {
             window.requestAnimationFrame(() => resolve());
             return;
           }
@@ -255,8 +255,166 @@ async function waitForWheelScroll(page, selector, timeoutMs = 450) {
         };
         window.requestAnimationFrame(tick);
       }),
-    { sel: selector, limit: timeoutMs }
+    { sel: selector, limit: timeoutMs, minTop: minTarget }
   );
+}
+
+async function wheelPanelToBottom(page, scrollerSelector, textareaSelector, label) {
+  const failures = [];
+  const init = await page.evaluate(
+    ({ scrollerSel, taSel }) => {
+      const scroller = document.querySelector(scrollerSel);
+      const ta = document.querySelector(taSel);
+      const panel = document.querySelector('[data-session-panel]');
+      if (scroller) {
+        scroller.scrollTop = 0;
+      }
+      const sRect = scroller?.getBoundingClientRect();
+      const taRect = ta?.getBoundingClientRect();
+      return {
+        taOverscroll: ta ? getComputedStyle(ta).overscrollBehavior : '',
+        scrollHeight: scroller?.scrollHeight ?? 0,
+        clientHeight: scroller?.clientHeight ?? 0,
+        cx: sRect ? sRect.left + sRect.width * 0.5 : 0,
+        cy: sRect ? sRect.top + sRect.height * 0.5 : 0,
+        taX: taRect ? taRect.left + taRect.width * 0.5 : 0,
+        taY: taRect ? taRect.top + taRect.height * 0.5 : 0,
+        taInView: Boolean(taRect && sRect && taRect.top >= sRect.top && taRect.bottom <= sRect.bottom),
+        beforeSession: panel?.getAttribute('data-session-panel') ?? '',
+        beforeWindowY: Math.round(window.scrollY)
+      };
+    },
+    { scrollerSel: scrollerSelector, taSel: textareaSelector }
+  );
+
+  if (init.taOverscroll !== 'auto') {
+    failures.push(`${label}: textarea overscrollBehavior expected "auto", got "${init.taOverscroll}"`);
+  }
+
+  const maxScroll = Math.max(0, init.scrollHeight - init.clientHeight);
+  if (maxScroll <= 2) {
+    return { failures, scrollTop: 0, maxScroll, reachedBottom: true };
+  }
+
+  if (init.taInView) {
+    await page.mouse.move(init.taX, init.taY);
+    await page.mouse.wheel(0, 220);
+    await waitForWheelScroll(page, scrollerSelector, 450, 1);
+    const fromTextarea = await page.evaluate(
+      (sel) => document.querySelector(sel)?.scrollTop ?? 0,
+      scrollerSelector
+    );
+    if (fromTextarea <= 0) {
+      failures.push(`${label}: wheel over textarea did not chain scroll to panel (scrollTop=${fromTextarea})`);
+    }
+    await page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      if (el) el.scrollTop = 0;
+    }, scrollerSelector);
+    await waitDomCommit(page);
+  }
+
+  await page.mouse.move(init.cx, init.cy);
+  let currentTop = 0;
+  for (let step = 0; step < 12; step += 1) {
+    const prevTop = currentTop;
+    await page.mouse.wheel(0, 220);
+    await waitForWheelScroll(page, scrollerSelector, 360, prevTop + 1);
+    const state = await page.evaluate(
+      (sel) => {
+        const el = document.querySelector(sel);
+        return {
+          scrollTop: el?.scrollTop ?? 0,
+          max: el ? Math.max(0, el.scrollHeight - el.clientHeight) : 0
+        };
+      },
+      scrollerSelector
+    );
+    currentTop = state.scrollTop;
+    if (currentTop >= state.max - 2) {
+      break;
+    }
+  }
+
+  const finalState = await page.evaluate(
+    (sel) => {
+      const el = document.querySelector(sel);
+      const panel = document.querySelector('[data-session-panel]');
+      return {
+        scrollTop: Math.round(el?.scrollTop ?? 0),
+        maxScroll: el ? Math.max(0, Math.round(el.scrollHeight - el.clientHeight)) : 0,
+        afterSession: panel?.getAttribute('data-session-panel') ?? '',
+        afterWindowY: Math.round(window.scrollY)
+      };
+    },
+    scrollerSelector
+  );
+
+  const reachedBottom = finalState.scrollTop >= finalState.maxScroll - 2;
+  if (!reachedBottom) {
+    failures.push(
+      `${label}: fixed panel-center wheel did not reach bottom (scrollTop=${finalState.scrollTop} < max=${finalState.maxScroll})`
+    );
+  }
+  if (
+    finalState.afterSession !== init.beforeSession ||
+    Math.abs(finalState.afterWindowY - init.beforeWindowY) > 1
+  ) {
+    failures.push(
+      `${label}: panel wheel leaked scroll to background (${init.beforeWindowY} -> ${finalState.afterWindowY})`
+    );
+  }
+
+  return { failures, scrollTop: finalState.scrollTop, maxScroll: finalState.maxScroll, reachedBottom };
+}
+
+async function sampleRackCanvasRgb(page) {
+  return page.evaluate(() => {
+    const stage = document.querySelector('[data-stage-canvas]');
+    const glCanvas = document.querySelector('[data-stage-canvas] canvas');
+    const raw = stage?.dataset.rackScreenBounds ?? '';
+    if (!(glCanvas instanceof HTMLCanvasElement) || !raw) {
+      return null;
+    }
+    const rb = JSON.parse(raw);
+    const scaleX = glCanvas.width / Math.max(1, glCanvas.clientWidth);
+    const scaleY = glCanvas.height / Math.max(1, glCanvas.clientHeight);
+    const sx = Math.max(0, Math.floor(rb.minX * scaleX));
+    const sy = Math.max(0, Math.floor(rb.minY * scaleY));
+    const sw = Math.max(1, Math.min(glCanvas.width - sx, Math.ceil((rb.maxX - rb.minX) * scaleX)));
+    const sh = Math.max(1, Math.min(glCanvas.height - sy, Math.ceil((rb.maxY - rb.minY) * scaleY)));
+    const off = document.createElement('canvas');
+    off.width = 160;
+    off.height = 160;
+    const ctx = off.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, 160, 160);
+    ctx.drawImage(glCanvas, sx, sy, sw, sh, 0, 0, 160, 160);
+    return Array.from(ctx.getImageData(0, 0, 160, 160).data);
+  });
+}
+
+async function auditCanvasRetinaDpr(page, label) {
+  return page.evaluate((scope) => {
+    const glCanvas = document.querySelector('[data-stage-canvas] canvas');
+    if (!(glCanvas instanceof HTMLCanvasElement)) {
+      return { failures: [`${scope}: missing WebGL canvas`], width: 0, height: 0, dpr: 0 };
+    }
+    const failures = [];
+    const imageRendering = getComputedStyle(glCanvas).imageRendering;
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    const minW = Math.floor(glCanvas.clientWidth * dpr) - 2;
+    const minH = Math.floor(glCanvas.clientHeight * dpr) - 2;
+    if (imageRendering === 'pixelated') {
+      failures.push(`${scope}: canvas image-rendering must not be pixelated`);
+    }
+    if (glCanvas.width < minW || glCanvas.height < minH) {
+      failures.push(
+        `${scope}: canvas backing resolution ${glCanvas.width}x${glCanvas.height} < expected ${minW}x${minH} (dpr=${dpr})`
+      );
+    }
+    return { failures, width: glCanvas.width, height: glCanvas.height, dpr };
+  }, label);
 }
 
 async function waitForStageSettle(page, expectedCode, expectedExpanded) {
@@ -547,8 +705,7 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       );
     }
 
-    const navUrl = shotsDir ? `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}aa=1` : targetUrl;
-    await page.goto(navUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
+    await page.goto(targetUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
     await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
@@ -575,6 +732,17 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
             animations: 'disabled',
             path: path.join(shotsDir, `${prefix}-390x664-s06-hotswap-peek.png`)
           });
+        } else if (vp.width === 390 && idx === 7) {
+          await page.getByRole('button', { name: 'X-RAY' }).click();
+          await waitDomCommit(page);
+          await waitForStageSettle(page, code, false);
+          await page.screenshot({
+            animations: 'disabled',
+            path: path.join(shotsDir, `${prefix}-390x664-s08-xray.png`)
+          });
+          await page.getByRole('button', { name: 'X-RAY' }).click();
+          await waitDomCommit(page);
+          await waitForStageSettle(page, code, false);
         } else if (vp.width === 360 && idx === 8) {
           await page.screenshot({
             animations: 'disabled',
@@ -679,45 +847,44 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       await waitDomCommit(page);
       const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
       failures.push(...tabAudit.failures);
-      if (tabName === 'Direct Contact') {
-        const contactState = await page.evaluate(() => {
-          const scroller = document.querySelector('[data-dialog-scroll="contact"]');
-          const rect = scroller?.getBoundingClientRect();
-          const panel = document.querySelector('[data-session-panel]');
-          return {
-            scrollHeight: scroller?.scrollHeight ?? 0,
-            clientHeight: scroller?.clientHeight ?? 0,
-            x: rect ? rect.left + rect.width * 0.5 : 0,
-            y: rect ? rect.top + Math.min(80, rect.height * 0.5) : 0,
-            beforeSession: panel?.getAttribute('data-session-panel') ?? '',
-            beforeWindowY: Math.round(window.scrollY)
-          };
-        });
-        if (contactState.scrollHeight > contactState.clientHeight + 20) {
-          await page.mouse.move(contactState.x, contactState.y);
-          await page.mouse.wheel(0, 220);
-          await waitForWheelScroll(page, '[data-dialog-scroll="contact"]');
-          const afterContact = await page.evaluate(() => {
-            const scroller = document.querySelector('[data-dialog-scroll="contact"]');
-            const panel = document.querySelector('[data-session-panel]');
-            return {
-              scrollTop: scroller?.scrollTop ?? 0,
-              afterSession: panel?.getAttribute('data-session-panel') ?? '',
-              afterWindowY: Math.round(window.scrollY)
-            };
+      if (tabName === 'Request CV' && vp.width === 390) {
+        await page.locator('#dialog-role-input').fill('Senior Backend Engineer');
+        await page
+          .locator('#dialog-jd-input')
+          .fill(
+            'Seeking a Senior Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js, PostgreSQL multi-tenancy, Kubernetes, and Hybrid RAG.'
+          );
+        await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
+        await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
+        await waitDomCommit(page);
+        const cvMobileRes = await wheelPanelToBottom(
+          page,
+          '[data-dialog-scroll="cv"]',
+          '#dialog-jd-input',
+          `${vp.width}x${vp.height} Dialog:Request CV`
+        );
+        failures.push(...cvMobileRes.failures);
+        if (shotsDir) {
+          await page.evaluate(
+            () =>
+              new Promise((resolve) => {
+                window.setTimeout(resolve, 450);
+              })
+          );
+          await page.screenshot({
+            animations: 'disabled',
+            path: path.join(shotsDir, `${prefix}-390x664-cv-scrolled-bottom.png`)
           });
-          if (afterContact.scrollTop <= 0) {
-            failures.push(`${vp.width}x${vp.height} Dialog:Direct Contact wheel did not scroll (scrollTop=${afterContact.scrollTop})`);
-          }
-          if (
-            afterContact.afterSession !== contactState.beforeSession ||
-            Math.abs(afterContact.afterWindowY - contactState.beforeWindowY) > 1
-          ) {
-            failures.push(
-              `${vp.width}x${vp.height} Dialog:Direct Contact wheel leaked scroll to background (${contactState.beforeWindowY} -> ${afterContact.afterWindowY})`
-            );
-          }
         }
+      }
+      if (tabName === 'Direct Contact') {
+        const contactRes = await wheelPanelToBottom(
+          page,
+          '[data-dialog-scroll="contact"]',
+          '#dialog-contact-message',
+          `${vp.width}x${vp.height} Dialog:Direct Contact`
+        );
+        failures.push(...contactRes.failures);
       }
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -743,8 +910,12 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     idleDraws: -1,
     minCorridorGap: 999,
     maxRackRight: 0,
+    xrayDiffPct: 0,
+    canvasRes: '',
     askWheelScrollTop: 0,
     cvWheelScrollTop: 0,
+    cvReachedBottom: false,
+    contactReachedBottom: false,
     persistedSessionKey: '',
     turn2ThreadIdSent: '',
     reloadedMessagesCount: 0,
@@ -753,7 +924,7 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
 
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: 2,
     reducedMotion: 'reduce',
     acceptDownloads: true
   });
@@ -777,8 +948,7 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
       );
     }
 
-    const navUrl = shotsDir ? `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}aa=1` : targetUrl;
-    await page.goto(navUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
+    await page.goto(targetUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
     await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
     await page.evaluate(
       () =>
@@ -982,6 +1152,12 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         }
       }
 
+      if (idx === 0 || idx === 7) {
+        const dprCheck = await auditCanvasRetinaDpr(page, `desktop bay ${code}`);
+        failures.push(...dprCheck.failures);
+        meta.canvasRes = `${dprCheck.width}x${dprCheck.height}@${dprCheck.dpr}x`;
+      }
+
       const shotTag = desktopShotNames.get(idx);
       if (shotsDir && shotTag) {
         await page.screenshot({
@@ -1075,11 +1251,51 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     await page.evaluate((p) => {
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
-    }, SESSION_STOPS[5]);
+    }, SESSION_STOPS[7]);
     await waitDomCommit(page);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        })
+    );
+    const beforeXray = await sampleRackCanvasRgb(page);
     await page.getByRole('button', { name: 'X-RAY' }).click();
     await waitDomCommit(page);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        })
+    );
+    const afterXray = await sampleRackCanvasRgb(page);
+    if (beforeXray && afterXray && beforeXray.length === afterXray.length) {
+      let rackPixels = 0;
+      let changedPixels = 0;
+      for (let i = 0; i < beforeXray.length; i += 4) {
+        if ((beforeXray[i + 3] ?? 0) > 10 || (afterXray[i + 3] ?? 0) > 10) {
+          rackPixels += 1;
+          const delta =
+            Math.abs((beforeXray[i] ?? 0) - (afterXray[i] ?? 0)) +
+            Math.abs((beforeXray[i + 1] ?? 0) - (afterXray[i + 1] ?? 0)) +
+            Math.abs((beforeXray[i + 2] ?? 0) - (afterXray[i + 2] ?? 0));
+          if (delta >= 24) {
+            changedPixels += 1;
+          }
+        }
+      }
+      meta.xrayDiffPct = rackPixels > 0 ? Number(((changedPixels / rackPixels) * 100).toFixed(2)) : 0;
+      if (meta.xrayDiffPct < 15) {
+        failures.push(`desktop: bay 08 X-RAY rack pixel delta (${meta.xrayDiffPct}%) < 15%`);
+      }
+    } else {
+      failures.push('desktop: failed to sample WebGL canvas before/after X-RAY on bay 08');
+    }
     if (shotsDir) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-s08-xray.png`)
+      });
       await page.screenshot({
         animations: 'disabled',
         path: path.join(shotsDir, `${prefix}-1440x900-xray.png`)
@@ -1302,45 +1518,15 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
     await waitDomCommit(page);
 
-    const cvScrollPre = await page.evaluate(() => {
-      const scroller = document.querySelector('[data-dialog-scroll="cv"]');
-      const panel = document.querySelector('[data-session-panel]');
-      const rect = scroller?.getBoundingClientRect();
-      return {
-        scrollHeight: scroller?.scrollHeight ?? 0,
-        clientHeight: scroller?.clientHeight ?? 0,
-        x: rect ? rect.left + rect.width * 0.5 : 0,
-        y: rect ? rect.top + 32 : 0,
-        beforeSession: panel?.getAttribute('data-session-panel') ?? '',
-        beforeWindowY: Math.round(window.scrollY)
-      };
-    });
-    if (cvScrollPre.scrollHeight > cvScrollPre.clientHeight + 20) {
-      await page.mouse.move(cvScrollPre.x, cvScrollPre.y);
-      await page.mouse.wheel(0, 220);
-      await waitForWheelScroll(page, '[data-dialog-scroll="cv"]');
-      const cvScrollPost = await page.evaluate(() => {
-        const scroller = document.querySelector('[data-dialog-scroll="cv"]');
-        const panel = document.querySelector('[data-session-panel]');
-        return {
-          scrollTop: scroller?.scrollTop ?? 0,
-          afterSession: panel?.getAttribute('data-session-panel') ?? '',
-          afterWindowY: Math.round(window.scrollY)
-        };
-      });
-      meta.cvWheelScrollTop = Math.round(cvScrollPost.scrollTop);
-      if (cvScrollPost.scrollTop <= 0) {
-        failures.push(`desktop: Request CV wheel did not scroll (scrollTop=${cvScrollPost.scrollTop})`);
-      }
-      if (
-        cvScrollPost.afterSession !== cvScrollPre.beforeSession ||
-        Math.abs(cvScrollPost.afterWindowY - cvScrollPre.beforeWindowY) > 1
-      ) {
-        failures.push(
-          `desktop: Request CV wheel leaked scroll to background (${cvScrollPre.beforeWindowY} -> ${cvScrollPost.afterWindowY})`
-        );
-      }
-    }
+    const cvDesktopRes = await wheelPanelToBottom(
+      page,
+      '[data-dialog-scroll="cv"]',
+      '#dialog-jd-input',
+      'desktop Dialog:Request CV'
+    );
+    failures.push(...cvDesktopRes.failures);
+    meta.cvWheelScrollTop = cvDesktopRes.scrollTop;
+    meta.cvReachedBottom = cvDesktopRes.reachedBottom;
 
     if (shotsDir) {
       await page.evaluate(
@@ -1351,9 +1537,24 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
       );
       await page.screenshot({
         animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-cv-scrolled-bottom.png`)
+      });
+      await page.screenshot({
+        animations: 'disabled',
         path: path.join(shotsDir, `${prefix}-1440x900-cv-preview.png`)
       });
     }
+
+    await page.getByRole('tab', { name: 'Direct Contact', exact: true }).click();
+    await waitDomCommit(page);
+    const contactDesktopRes = await wheelPanelToBottom(
+      page,
+      '[data-dialog-scroll="contact"]',
+      '#dialog-contact-message',
+      'desktop Dialog:Direct Contact'
+    );
+    failures.push(...contactDesktopRes.failures);
+    meta.contactReachedBottom = contactDesktopRes.reachedBottom;
 
     await page.getByRole('button', { name: 'Close dialog' }).click();
   } finally {
@@ -1411,7 +1612,7 @@ try {
     ...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999))
   );
   console.log(
-    `verify-mobile-ui: PASS (64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs/scroll + desktop 16-dock/corridor/theme/favicon/scrollbar/wheel-scroll/chat-reload/16-sled-tour/hotswap/idle/xray = 82 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, minCorridorGap=${desktopResult.meta.minCorridorGap}px, maxRackRight=${desktopResult.meta.maxRackRight}px, idleDraws=${desktopResult.meta.idleDraws}, activeSledZ=${desktopResult.meta.activeSledZ}, askWheelTop=${desktopResult.meta.askWheelScrollTop}px, cvWheelTop=${desktopResult.meta.cvWheelScrollTop}px, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
+    `verify-mobile-ui: PASS (64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs/scroll + desktop 16-dock/corridor/dpr/xray-diff/theme/favicon/scrollbar/wheel-scroll-bottom/chat-reload/16-sled-tour/hotswap/idle = 86 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, minCorridorGap=${desktopResult.meta.minCorridorGap}px, maxRackRight=${desktopResult.meta.maxRackRight}px, canvasRes=${desktopResult.meta.canvasRes}, xrayDiffPct=${desktopResult.meta.xrayDiffPct}%, idleDraws=${desktopResult.meta.idleDraws}, activeSledZ=${desktopResult.meta.activeSledZ}, askWheelTop=${desktopResult.meta.askWheelScrollTop}px, cvWheelTop=${desktopResult.meta.cvWheelScrollTop}px, cvBottom=${desktopResult.meta.cvReachedBottom}, contactBottom=${desktopResult.meta.contactReachedBottom}, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
   );
 } finally {
   await Promise.all([

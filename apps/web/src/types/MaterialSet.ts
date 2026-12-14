@@ -4,6 +4,7 @@ export interface MaterialSet {
   obsidianChassis: THREE.MeshStandardMaterial;
   obsidianCover: THREE.MeshStandardMaterial;
   obsidianPanel: THREE.MeshStandardMaterial;
+  sledFaceplate: THREE.MeshStandardMaterial;
   titaniumBrushed: THREE.MeshStandardMaterial;
   titaniumDark: THREE.MeshStandardMaterial;
   pcbBoard: THREE.MeshStandardMaterial;
