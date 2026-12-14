@@ -723,6 +723,7 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
   const isWebDriver = typeof navigator !== 'undefined' && navigator.webdriver === true;
   const forceAa =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('aa') === '1';
+  const ciDpr = typeof window !== 'undefined' && window.innerWidth < 768 ? 0.5 : 0.25;
 
   return (
     <div
@@ -735,7 +736,7 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
       className="fixed inset-0 z-0 h-dvh w-full touch-pan-y"
     >
       <Canvas
-        dpr={isWebDriver && !forceAa ? 0.5 : 1}
+        dpr={isWebDriver && !forceAa ? ciDpr : 1}
         shadows={false}
         frameloop={isDocumentVisible ? 'demand' : 'never'}
         camera={{ fov: 34, position: [6.0, 4.1, 11.8], near: 0.1, far: 64 }}

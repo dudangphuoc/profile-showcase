@@ -53,22 +53,16 @@ jobs:
           mkdir -p ~/.aws
           printf '[default]\ns3 =\n  addressing_style = path\n' > ~/.aws/config
 
-          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --size-only --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
           p1=$!
-          aws s3 sync apps/web/dist/fonts "s3://${S3_BUCKET_SITE}/fonts" --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          aws s3 sync apps/web/dist/fonts "s3://${S3_BUCKET_SITE}/fonts" --size-only --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
           p2=$!
-          aws s3 cp apps/web/dist/copilot-runtime.json "s3://${S3_BUCKET_SITE}/copilot-runtime.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
+          wait "$p1"
+          wait "$p2"
+
+          aws s3 sync apps/web/dist "s3://${S3_BUCKET_SITE}" --exclude "assets/*" --exclude "fonts/*" --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
           p3=$!
           aws s3 cp content/profile.json "s3://${S3_BUCKET_SITE}/content/profile.json" --content-type application/json --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
           p4=$!
-          aws s3 cp apps/web/dist/favicon.svg "s3://${S3_BUCKET_SITE}/favicon.svg" --content-type "image/svg+xml" --cache-control "no-cache" --endpoint-url "${S3_PUBLIC_ENDPOINT}" &
-          p5=$!
-          wait "$p1"
-          wait "$p2"
           wait "$p3"
           wait "$p4"
-          wait "$p5"
-
-          aws s3 cp apps/web/dist/index.html "s3://${S3_BUCKET_SITE}/index.html" --content-type "text/html; charset=utf-8" --cache-control "no-store, no-cache, must-revalidate" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
-
-          aws s3 sync apps/web/dist/assets "s3://${S3_BUCKET_SITE}/assets" --delete --cache-control "public, max-age=31536000, immutable" --endpoint-url "${S3_PUBLIC_ENDPOINT}"
