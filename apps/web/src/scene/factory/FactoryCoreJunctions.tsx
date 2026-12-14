@@ -2,38 +2,34 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { FactoryZonesProps } from '../../types/FactoryZonesProps';
 import { createCableTubeGeometry } from '../core/chandelierGeometry';
-import { chamferBox, GeometryKit, lathe } from '../core/geometryKit';
+import { chamferBox, GeometryKit } from '../core/geometryKit';
 
 export function FactoryCoreJunctions({ materials, zoneRefs }: FactoryZonesProps) {
   const zone9InstRef = useRef<THREE.Group | null>(null);
   const zone11InstRef = useRef<THREE.Group | null>(null);
 
   const geos = useMemo(() => {
-    const dishParabolic = lathe(
-      [
-        [0.01, 0],
-        [0.09, 0.015],
-        [0.18, 0.06],
-        [0.24, 0.12],
-        [0.26, 0.14],
-        [0.23, 0.14],
-        [0.17, 0.075],
-        [0.01, 0.024]
-      ],
-      28
-    );
-    dishParabolic.rotateX(Math.PI * 0.38);
-    const dishFeedHorn = new THREE.CylinderGeometry(0.025, 0.015, 0.16, 10);
-    dishFeedHorn.rotateX(Math.PI * 0.38);
-    const framingRack = chamferBox(0.56, 0.64, 0.28, 0.012);
-    const rackStrip = chamferBox(0.46, 0.035, 0.02, 0.004);
+    const hexBackplate = new THREE.CylinderGeometry(0.145, 0.155, 0.028, 6);
+    hexBackplate.rotateX(Math.PI * 0.44);
+    const hexFaceplate = new THREE.CylinderGeometry(0.128, 0.128, 0.016, 6);
+    hexFaceplate.rotateX(Math.PI * 0.44);
+    const waveguideSlot = chamferBox(0.18, 0.012, 0.012, 0.002);
+    const hexProbe = new THREE.CylinderGeometry(0.011, 0.014, 0.055, 8);
+    hexProbe.rotateX(Math.PI * 0.44);
+    const dipoleMast = new THREE.CylinderGeometry(0.008, 0.009, 0.34, 8);
+    const dipoleCross = chamferBox(0.095, 0.01, 0.01, 0.002);
+    const dipoleBeacon = new THREE.SphereGeometry(0.015, 8, 8);
+    const collectorRail = chamferBox(0.68, 0.02, 0.028, 0.003);
+    const framingRack = chamferBox(0.44, 0.42, 0.15, 0.009);
+    const rackTrim = chamferBox(0.46, 0.02, 0.17, 0.004);
+    const rackStrip = chamferBox(0.32, 0.018, 0.014, 0.003);
     const jt808Conduit = createCableTubeGeometry(
       [
-        new THREE.Vector3(0, 0.14, -0.18),
-        new THREE.Vector3(-0.36, 0.08, -0.78),
-        new THREE.Vector3(-0.74, -0.12, -1.42)
+        new THREE.Vector3(-0.08, 0.06, -0.1),
+        new THREE.Vector3(-0.46, 0.04, -0.78),
+        new THREE.Vector3(-0.96, -0.1, -1.52)
       ],
-      0.024,
+      0.02,
       16,
       6
     );
@@ -99,9 +95,16 @@ export function FactoryCoreJunctions({ materials, zoneRefs }: FactoryZonesProps)
     ];
 
     return {
-      dishParabolic,
-      dishFeedHorn,
+      hexBackplate,
+      hexFaceplate,
+      waveguideSlot,
+      hexProbe,
+      dipoleMast,
+      dipoleCross,
+      dipoleBeacon,
+      collectorRail,
       framingRack,
+      rackTrim,
       rackStrip,
       jt808Conduit,
       dagPylon,
@@ -119,18 +122,62 @@ export function FactoryCoreJunctions({ materials, zoneRefs }: FactoryZonesProps)
 
     if (zone9InstRef.current) {
       const kit = new GeometryKit();
-      for (const dx of [-0.32, 0.32]) {
-        dummy.position.set(dx, 0.32, 0.14);
+      for (const [dx, yaw] of [
+        [-0.25, -0.22],
+        [0.25, 0.22]
+      ] as Array<[number, number]>) {
+        dummy.position.set(dx, 0.24, 0.08);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        kit.add('z9-hex-back', geos.hexBackplate, materials.graphitePanel, dummy.matrix);
+
+        dummy.position.set(dx, 0.245, 0.098);
+        dummy.updateMatrix();
+        kit.add('z9-hex-face', geos.hexFaceplate, materials.silverDark, dummy.matrix);
+
+        dummy.position.set(dx, 0.252, 0.122);
+        dummy.updateMatrix();
+        kit.add('z9-probe', geos.hexProbe, materials.goldPolished, dummy.matrix);
+
+        for (const sy of [-0.045, 0, 0.045]) {
+          dummy.position.set(dx, 0.245 + sy, 0.112);
+          dummy.updateMatrix();
+          kit.add('z9-slot', geos.waveguideSlot, materials.goldSatin, dummy.matrix);
+        }
+      }
+
+      for (let d = 0; d < 5; d += 1) {
+        const dx = -0.28 + d * 0.14;
+        dummy.position.set(dx, 0.48, -0.02);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
-        kit.add('z9-dish', geos.dishParabolic, materials.silverDark, dummy.matrix);
+        kit.add(
+          d % 2 === 0 ? 'z9-mast-gold' : 'z9-mast-silver',
+          geos.dipoleMast,
+          d % 2 === 0 ? materials.goldPolished : materials.silverBrushed,
+          dummy.matrix
+        );
 
-        dummy.position.set(dx, 0.37, 0.22);
+        for (const cy of [0.43, 0.56]) {
+          dummy.position.set(dx, cy, -0.02);
+          dummy.updateMatrix();
+          kit.add('z9-cross', geos.dipoleCross, materials.silverBrushed, dummy.matrix);
+        }
+
+        dummy.position.set(dx, 0.66, -0.02);
         dummy.updateMatrix();
-        kit.add('z9-horn', geos.dishFeedHorn, materials.goldPolished, dummy.matrix);
+        kit.add('z9-beacon', geos.dipoleBeacon, materials.violetPin, dummy.matrix);
       }
+
+      for (const ty of [-0.21, 0.21]) {
+        dummy.position.set(0, ty, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('z9-trim', geos.rackTrim, materials.goldSatin, dummy.matrix);
+      }
+
       for (let i = 0; i < 4; i += 1) {
-        dummy.position.set(0, -0.1 + i * 0.12, 0.15);
+        dummy.position.set(0, -0.11 + i * 0.075, 0.082);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         kit.add('z9-strip', geos.rackStrip, materials.violetPin, dummy.matrix);
@@ -176,9 +223,16 @@ export function FactoryCoreJunctions({ materials, zoneRefs }: FactoryZonesProps)
 
   useEffect(() => {
     return () => {
-      geos.dishParabolic.dispose();
-      geos.dishFeedHorn.dispose();
+      geos.hexBackplate.dispose();
+      geos.hexFaceplate.dispose();
+      geos.waveguideSlot.dispose();
+      geos.hexProbe.dispose();
+      geos.dipoleMast.dispose();
+      geos.dipoleCross.dispose();
+      geos.dipoleBeacon.dispose();
+      geos.collectorRail.dispose();
       geos.framingRack.dispose();
+      geos.rackTrim.dispose();
       geos.rackStrip.dispose();
       geos.jt808Conduit.dispose();
       geos.dagPylon.dispose();
@@ -202,9 +256,11 @@ export function FactoryCoreJunctions({ materials, zoneRefs }: FactoryZonesProps)
         ref={(el) => {
           zoneRefs.current[8] = el;
         }}
-        position={[0.85, -0.1, 1.95]}
+        position={[1.05, -0.14, 1.98]}
+        rotation={[0, 0.24, 0]}
       >
-        <mesh geometry={geos.framingRack} material={materials.factoryOuterShell} position={[0, 0.06, 0]} />
+        <mesh geometry={geos.framingRack} material={materials.factoryOuterShell} />
+        <mesh geometry={geos.collectorRail} material={materials.goldSatin} position={[0, 0.31, -0.02]} />
         <mesh geometry={geos.jt808Conduit} material={materials.goldPolished} />
         <group ref={zone9InstRef} />
       </group>

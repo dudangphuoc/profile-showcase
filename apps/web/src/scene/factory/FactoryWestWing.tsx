@@ -12,12 +12,13 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
   const zone14InstRef = useRef<THREE.Group | null>(null);
 
   const geos = useMemo(() => {
-    const rackPost = chamferBox(0.08, 1.24, 0.08, 0.008);
-    const rackShelf = chamferBox(1.56, 0.045, 0.52, 0.006);
-    const chamberBody = new THREE.CylinderGeometry(0.115, 0.115, 0.28, 16);
-    const chamberCap = new THREE.CylinderGeometry(0.125, 0.125, 0.045, 16);
-    const valveLock = new THREE.TorusGeometry(0.055, 0.012, 6, 12);
-    const statusDot = new THREE.SphereGeometry(0.018, 8, 8);
+    const rackPost = chamferBox(0.056, 1.22, 0.056, 0.006);
+    const rackShelf = chamferBox(1.54, 0.032, 0.48, 0.005);
+    const rackShelfTrim = chamferBox(1.55, 0.014, 0.02, 0.003);
+    const chamberBody = new THREE.CylinderGeometry(0.106, 0.106, 0.27, 16);
+    const chamberCap = new THREE.CylinderGeometry(0.116, 0.116, 0.038, 16);
+    const valveLock = new THREE.TorusGeometry(0.048, 0.0095, 6, 12);
+    const statusDot = new THREE.SphereGeometry(0.016, 8, 8);
     const vaultFeed = createCableTubeGeometry(
       [
         new THREE.Vector3(0.75, 0.42, -0.1),
@@ -51,12 +52,13 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
     const siloCap = new THREE.CylinderGeometry(0.16, 0.29, 0.14, 24);
     const spiralRail = createHelicalCoilGeometry(0.34, 1.05, 2.2, 0.014, 64, 6);
 
-    const graphNode = new THREE.SphereGeometry(0.052, 12, 12);
-    const vectorSlab = chamferBox(0.58, 0.56, 0.03, 0.004);
-    const slabFrame = chamferBox(0.62, 0.04, 0.05, 0.004);
-    const aclPillar = chamferBox(0.09, 0.78, 0.09, 0.008);
-    const aclHeader = chamferBox(0.92, 0.08, 0.11, 0.008);
-    const aclBar = chamferBox(0.84, 0.025, 0.025, 0.003);
+    const graphNode = new THREE.SphereGeometry(0.048, 12, 12);
+    const vectorSlab = chamferBox(0.56, 0.54, 0.022, 0.003);
+    const slabFrame = chamferBox(0.6, 0.028, 0.036, 0.003);
+    const aclPillar = chamferBox(0.064, 0.76, 0.064, 0.006);
+    const aclHeader = chamferBox(0.9, 0.056, 0.082, 0.006);
+    const aclTrim = chamferBox(0.92, 0.016, 0.088, 0.003);
+    const aclBar = chamferBox(0.84, 0.02, 0.02, 0.003);
 
     const nodePositions: Array<[number, number, number]> = [
       [-0.45, 0.52, 0.28],
@@ -105,6 +107,7 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
     return {
       rackPost,
       rackShelf,
+      rackShelfTrim,
       chamberBody,
       chamberCap,
       valveLock,
@@ -125,6 +128,7 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
       slabFrame,
       aclPillar,
       aclHeader,
+      aclTrim,
       aclBar,
       nodePositions,
       graphEdges,
@@ -158,21 +162,25 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
         dummy.updateMatrix();
         kit.add('z6-shelf', geos.rackShelf, materials.graphitePanel, dummy.matrix);
 
+        dummy.position.set(0, sy, 0.242);
+        dummy.updateMatrix();
+        kit.add('z6-trim', geos.rackShelfTrim, materials.goldSatin, dummy.matrix);
+
         for (let col = 0; col < 4; col += 1) {
           const cx = -0.52 + col * 0.35;
-          dummy.position.set(cx, sy + 0.18, 0);
+          dummy.position.set(cx, sy + 0.165, 0);
           dummy.updateMatrix();
           kit.add('z6-body', geos.chamberBody, materials.silverBrushed, dummy.matrix);
 
-          dummy.position.set(cx, sy + 0.33, 0);
+          dummy.position.set(cx, sy + 0.312, 0);
           dummy.updateMatrix();
           kit.add('z6-cap', geos.chamberCap, materials.goldPolished, dummy.matrix);
 
-          dummy.position.set(cx, sy + 0.18, 0.14);
+          dummy.position.set(cx, sy + 0.165, 0.128);
           dummy.updateMatrix();
           kit.add('z6-valve', geos.valveLock, materials.goldSatin, dummy.matrix);
 
-          dummy.position.set(cx + 0.09, sy + 0.27, 0.12);
+          dummy.position.set(cx + 0.085, sy + 0.255, 0.11);
           dummy.updateMatrix();
           kit.add('z6-dot', geos.statusDot, materials.violetPin, dummy.matrix);
         }
@@ -251,9 +259,13 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
         dummy.updateMatrix();
         kit.add('z12-slab', geos.vectorSlab, materials.glassSlate, dummy.matrix);
 
-        dummy.position.set(0, 0.65, sz);
+        dummy.position.set(0, 0.64, sz);
         dummy.updateMatrix();
-        kit.add('z12-frame', geos.slabFrame, materials.silverDark, dummy.matrix);
+        kit.add('z12-frame', geos.slabFrame, materials.silverBrushed, dummy.matrix);
+
+        dummy.position.set(0, 0.085, sz);
+        dummy.updateMatrix();
+        kit.add('z12-base', geos.slabFrame, materials.goldSatin, dummy.matrix);
       }
       created.push(...kit.buildInto(zone12InstRef.current));
     }
@@ -293,6 +305,7 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
     return () => {
       geos.rackPost.dispose();
       geos.rackShelf.dispose();
+      geos.rackShelfTrim.dispose();
       geos.chamberBody.dispose();
       geos.chamberCap.dispose();
       geos.valveLock.dispose();
@@ -313,6 +326,7 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
       geos.slabFrame.dispose();
       geos.aclPillar.dispose();
       geos.aclHeader.dispose();
+      geos.aclTrim.dispose();
       geos.aclBar.dispose();
       geos.graphEdges.forEach((g) => g.dispose());
       geos.conveyorDeck.dispose();
@@ -364,7 +378,8 @@ export function FactoryWestWing({ materials, zoneRefs }: FactoryZonesProps) {
       >
         <mesh geometry={geos.aclPillar} material={materials.graphiteFrame} position={[-0.42, 0.38, 0.44]} />
         <mesh geometry={geos.aclPillar} material={materials.graphiteFrame} position={[0.42, 0.38, 0.44]} />
-        <mesh geometry={geos.aclHeader} material={materials.graphitePanel} position={[0, 0.78, 0.44]} />
+        <mesh geometry={geos.aclHeader} material={materials.graphitePanel} position={[0, 0.77, 0.44]} />
+        <mesh geometry={geos.aclTrim} material={materials.goldPolished} position={[0, 0.805, 0.44]} />
         <mesh geometry={geos.aclBar} material={materials.violetPin} position={[0, 0.72, 0.44]} />
         {geos.graphEdges.map((edgeGeo, idx) => (
           <mesh key={idx} geometry={edgeGeo} material={materials.goldSatin} />

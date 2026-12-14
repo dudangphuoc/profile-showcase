@@ -39,8 +39,8 @@ const HOME_LAYER_Y: number[] = [
   -1.68
 ];
 
-const CAMERA_WAYPOINTS: Array<[number, number, number]> = [
-  [5.4, 3.8, 10.6],
+const RAW_CAMERA_WAYPOINTS: Array<[number, number, number]> = [
+  [6.0, 4.1, 11.8],
   [1.35, 2.35, 4.95],
   [5.45, 1.68, 3.45],
   [5.85, 1.05, -2.55],
@@ -48,14 +48,14 @@ const CAMERA_WAYPOINTS: Array<[number, number, number]> = [
   [-5.55, 1.28, 3.55],
   [-5.75, 0.68, -2.65],
   [-3.95, 0.85, -5.25],
-  [2.15, 0.58, 4.55],
+  [2.55, 0.68, 4.65],
   [5.15, 0.05, -4.35],
   [-1.25, -0.1, 3.95],
   [-4.65, -0.1, 4.25],
   [4.45, -0.42, 3.35],
   [-4.35, -0.42, 3.15],
   [1.55, -0.82, 4.35],
-  [-5.6, 3.9, 10.2]
+  [-6.2, 4.2, 11.4]
 ];
 
 const LOOK_TARGETS: Array<[number, number, number]> = [
@@ -67,7 +67,7 @@ const LOOK_TARGETS: Array<[number, number, number]> = [
   [-2.85, 0.55, 0.9],
   [-2.85, -0.05, -1.0],
   [-1.9, 0.05, -2.5],
-  [0.55, -0.05, 1.35],
+  [0.65, -0.04, 1.25],
   [2.5, -0.58, -1.95],
   [-0.2, -0.82, 0.75],
   [-2.15, -0.65, 1.85],
@@ -76,6 +76,21 @@ const LOOK_TARGETS: Array<[number, number, number]> = [
   [0.0, -1.42, 0.45],
   [0.0, -0.08, 0.0]
 ];
+
+const CAMERA_WAYPOINTS: Array<[number, number, number]> = RAW_CAMERA_WAYPOINTS.map(
+  ([cx, cy, cz], idx) => {
+    if (idx === 0 || idx === RAW_CAMERA_WAYPOINTS.length - 1) {
+      return [cx, cy, cz];
+    }
+    const [lx, ly, lz] = LOOK_TARGETS[idx] ?? [0, 0, 0];
+    const scale = 1.24;
+    return [
+      Number((lx + (cx - lx) * scale).toFixed(3)),
+      Number((ly + (cy - ly) * scale).toFixed(3)),
+      Number((lz + (cz - lz) * scale).toFixed(3))
+    ];
+  }
+);
 
 const ZONE_BASE_POSITIONS: Array<[number, number, number] | null> = [
   null,
@@ -86,7 +101,7 @@ const ZONE_BASE_POSITIONS: Array<[number, number, number] | null> = [
   [-3.05, 0.35, 0.95],
   [-3.1, -0.15, -1.05],
   [-1.95, -0.35, -2.65],
-  [0.85, -0.1, 1.95],
+  [1.05, -0.14, 1.98],
   [2.65, -0.85, -2.05],
   [0, -0.92, 0],
   [-2.25, -0.92, 1.95],
@@ -101,7 +116,7 @@ const OVERVIEW_ANCHOR_POSITIONS: Array<[number, number, number]> = [
   [3.05, 0.55, -0.95],
   [-3.0, 0.65, 0.95],
   [-1.95, 0.3, -2.55],
-  [0.85, 0.05, 1.9],
+  [1.05, 0.05, 1.9],
   [-2.2, -0.65, 1.95],
   [0.0, -1.45, 0.95]
 ];
@@ -142,8 +157,9 @@ function FactoryRigAndTour({
 
   const smoothedProgressRef = useRef(0);
   const smoothedLookRef = useRef(new THREE.Vector3(0, -0.05, 0));
-  const desiredCamRef = useRef(new THREE.Vector3(5.4, 3.8, 10.6));
+  const desiredCamRef = useRef(new THREE.Vector3(6.0, 4.1, 11.8));
   const desiredLookRef = useRef(new THREE.Vector3(0, -0.05, 0));
+  const appliedMaskRef = useRef('');
   const projVecRef = useRef(new THREE.Vector3());
   const dirVecRef = useRef(new THREE.Vector3());
   const forwardVecRef = useRef(new THREE.Vector3());
@@ -346,6 +362,9 @@ function FactoryRigAndTour({
             stageBoxRef.current.union(partBoxRef.current);
           }
         }
+        if (!stageBoxRef.current.isEmpty()) {
+          stageBoxRef.current.expandByScalar(0.35);
+        }
       } else if (rootGroupRef.current) {
         stageBoxRef.current.setFromObject(rootGroupRef.current);
       }
@@ -381,7 +400,7 @@ function FactoryRigAndTour({
 
       const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
       const tanHalfH = tanHalfV * aspect;
-      const padding = 1.18;
+      const padding = 1.42;
       const maxNdcHalfX = Math.max(0.14, stageWidth / Math.max(1, size.width) / padding);
       const maxNdcHalfY = Math.max(0.14, stageHeight / Math.max(1, size.height) / padding);
 
@@ -447,7 +466,7 @@ function FactoryRigAndTour({
         hasViewOffsetRef.current = true;
       }
     } else if (camera instanceof THREE.PerspectiveCamera) {
-      const desktopOffsetX = -Math.round(size.width * 0.14);
+      const desktopOffsetX = -Math.round(size.width * 0.22);
       smoothedViewOffsetXRef.current = desktopOffsetX;
       smoothedViewOffsetYRef.current = 0;
 
@@ -540,15 +559,29 @@ function FactoryRigAndTour({
         el.dataset.stageMinY = String(bounds.minY);
         el.dataset.stageMaxY = String(bounds.maxY);
         el.dataset.viewOffsetY = String(Math.round(smoothedViewOffsetYRef.current));
+        const feather = Math.min(28, Math.max(12, Math.floor((clipBottom - clipTop) * 0.16)));
+        const maskValue = `linear-gradient(to bottom, transparent 0px, transparent ${clipTop}px, black ${clipTop + feather}px, black ${clipBottom - feather}px, transparent ${clipBottom}px, transparent 100%)`;
+        if (appliedMaskRef.current !== maskValue) {
+          el.style.maskImage = maskValue;
+          el.style.setProperty('-webkit-mask-image', maskValue);
+          appliedMaskRef.current = maskValue;
+        }
       }
-    } else if (spatialStore.mobileBoundsPx !== null) {
-      spatialStore.mobileBoundsPx = null;
-      if (el) {
-        delete el.dataset.stageMinX;
-        delete el.dataset.stageMaxX;
-        delete el.dataset.stageMinY;
-        delete el.dataset.stageMaxY;
-        delete el.dataset.viewOffsetY;
+    } else {
+      if (spatialStore.mobileBoundsPx !== null) {
+        spatialStore.mobileBoundsPx = null;
+        if (el) {
+          delete el.dataset.stageMinX;
+          delete el.dataset.stageMaxX;
+          delete el.dataset.stageMinY;
+          delete el.dataset.stageMaxY;
+          delete el.dataset.viewOffsetY;
+        }
+      }
+      if (el && appliedMaskRef.current !== 'none') {
+        el.style.maskImage = 'none';
+        el.style.setProperty('-webkit-mask-image', 'none');
+        appliedMaskRef.current = 'none';
       }
     }
 
@@ -705,7 +738,7 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
         dpr={isWebDriver && !forceAa ? 0.5 : 1}
         shadows={false}
         frameloop={isDocumentVisible ? 'demand' : 'never'}
-        camera={{ fov: 34, position: [5.4, 3.8, 10.6], near: 0.1, far: 64 }}
+        camera={{ fov: 34, position: [6.0, 4.1, 11.8], near: 0.1, far: 64 }}
         gl={{
           alpha: true,
           antialias: !isWebDriver || forceAa,

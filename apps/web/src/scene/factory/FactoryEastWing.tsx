@@ -12,10 +12,12 @@ export function FactoryEastWing({ materials, zoneRefs }: FactoryZonesProps) {
   const zone13InstRef = useRef<THREE.Group | null>(null);
 
   const geos = useMemo(() => {
-    const rackChassis = chamferBox(0.36, 1.02, 0.44, 0.014);
-    const rackBlade = chamferBox(0.3, 0.075, 0.46, 0.005);
-    const rackLed = chamferBox(0.03, 0.03, 0.02, 0.003);
-    const skidBase = chamferBox(1.9, 0.08, 0.78, 0.012);
+    const rackChassis = chamferBox(0.33, 0.96, 0.4, 0.01);
+    const rackTopTrim = chamferBox(0.34, 0.018, 0.41, 0.004);
+    const rackBlade = chamferBox(0.27, 0.056, 0.42, 0.004);
+    const rackLed = chamferBox(0.026, 0.026, 0.018, 0.003);
+    const skidBase = chamferBox(1.86, 0.055, 0.72, 0.008);
+    const skidTrim = chamferBox(1.88, 0.016, 0.74, 0.004);
     const readBusbar = createCableTubeGeometry(
       [
         new THREE.Vector3(-0.7, 0.42, -0.08),
@@ -93,9 +95,11 @@ export function FactoryEastWing({ materials, zoneRefs }: FactoryZonesProps) {
 
     return {
       rackChassis,
+      rackTopTrim,
       rackBlade,
       rackLed,
       skidBase,
+      skidTrim,
       readBusbar,
       writeBusbar,
       rfRack,
@@ -129,19 +133,23 @@ export function FactoryEastWing({ materials, zoneRefs }: FactoryZonesProps) {
       const kit = new GeometryKit();
       for (let i = 0; i < 4; i += 1) {
         const rx = -0.66 + i * 0.44;
-        dummy.position.set(rx, 0.54, 0);
+        dummy.position.set(rx, 0.51, 0);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         kit.add('z3-rack', geos.rackChassis, materials.factoryOuterShell, dummy.matrix);
 
+        dummy.position.set(rx, 1.0, 0);
+        dummy.updateMatrix();
+        kit.add('z3-trim', geos.rackTopTrim, materials.goldSatin, dummy.matrix);
+
         for (let b = 0; b < 6; b += 1) {
-          const by = 0.18 + b * 0.14;
-          dummy.position.set(rx, by, 0.015);
+          const by = 0.16 + b * 0.138;
+          dummy.position.set(rx, by, 0.014);
           dummy.updateMatrix();
           kit.add('z3-blade', geos.rackBlade, materials.silverBrushed, dummy.matrix);
 
-          dummy.position.set(rx + 0.12, by, 0.245);
+          dummy.position.set(rx + 0.105, by, 0.224);
           dummy.updateMatrix();
           kit.add('z3-led', geos.rackLed, materials.violetPin, dummy.matrix);
         }
@@ -250,9 +258,11 @@ export function FactoryEastWing({ materials, zoneRefs }: FactoryZonesProps) {
   useEffect(() => {
     return () => {
       geos.rackChassis.dispose();
+      geos.rackTopTrim.dispose();
       geos.rackBlade.dispose();
       geos.rackLed.dispose();
       geos.skidBase.dispose();
+      geos.skidTrim.dispose();
       geos.readBusbar.dispose();
       geos.writeBusbar.dispose();
       geos.rfRack.dispose();
@@ -287,6 +297,7 @@ export function FactoryEastWing({ materials, zoneRefs }: FactoryZonesProps) {
         position={[3.0, 0.65, 0.9]}
       >
         <mesh geometry={geos.skidBase} material={materials.graphiteFrame} />
+        <mesh geometry={geos.skidTrim} material={materials.goldSatin} position={[0, 0.026, 0]} />
         <mesh geometry={geos.readBusbar} material={materials.goldPolished} />
         <mesh geometry={geos.writeBusbar} material={materials.goldSatin} />
         <group ref={zone3InstRef} />

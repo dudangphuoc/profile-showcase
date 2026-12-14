@@ -225,11 +225,11 @@ export function App() {
 
       <div
         aria-hidden="true"
+        className="pointer-events-none fixed inset-y-0 left-0 z-[5] hidden w-[50vw] md:block"
         style={{
           background:
-            'linear-gradient(90deg, rgba(9,9,11,0.92) 0%, rgba(9,9,11,0.74) 36%, rgba(9,9,11,0) 58%)'
+            'linear-gradient(90deg, rgba(9,9,11,0.92) 0%, rgba(9,9,11,0.82) 56%, rgba(9,9,11,0.34) 80%, transparent 100%)'
         }}
-        className="pointer-events-none fixed inset-0 z-[5] hidden md:block"
       />
 
       <LeaderLineOverlay />
