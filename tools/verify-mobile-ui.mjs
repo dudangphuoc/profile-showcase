@@ -237,8 +237,6 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
     ({ code, expanded }) =>
       new Promise((resolve) => {
         const deadline = performance.now() + 1400;
-        let matched = false;
-
         const tick = () => {
           const header = document.querySelector('header');
           const panel = document.querySelector('[data-session-panel]');
@@ -268,16 +266,9 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
             const expectedOffsetY = Math.round(window.innerHeight * 0.5 - (stageTop + stageBottom) * 0.5);
 
             if (Math.abs(offsetY - expectedOffsetY) <= 2) {
-              if (matched) {
-                resolve();
-                return;
-              }
-              matched = true;
-            } else {
-              matched = false;
+              resolve();
+              return;
             }
-          } else {
-            matched = false;
           }
 
           if (performance.now() >= deadline) {
@@ -1013,6 +1004,7 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
 let staticHandle = null;
 let sharedBrowserA = null;
 let sharedBrowserB = null;
+let sharedBrowserC = null;
 
 try {
   let targetUrl = liveUrl;
@@ -1023,7 +1015,8 @@ try {
     mockRequests = staticHandle.mockRequests;
   }
 
-  [sharedBrowserA, sharedBrowserB] = await Promise.all([
+  [sharedBrowserA, sharedBrowserB, sharedBrowserC] = await Promise.all([
+    chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
     chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
     chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS })
   ]);
@@ -1032,7 +1025,7 @@ try {
   const [mobile360, mobile390, desktopResult] = await Promise.all([
     verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
     verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
-    verifyDesktopAndFlows(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
+    verifyDesktopAndFlows(sharedBrowserC, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
   ]);
 
   const mobileResults = [mobile360, mobile390];
@@ -1063,7 +1056,8 @@ try {
 } finally {
   await Promise.all([
     sharedBrowserA?.close().catch(() => {}),
-    sharedBrowserB?.close().catch(() => {})
+    sharedBrowserB?.close().catch(() => {}),
+    sharedBrowserC?.close().catch(() => {})
   ]);
   if (staticHandle) {
     staticHandle.server.close();
