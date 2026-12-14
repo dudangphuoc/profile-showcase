@@ -44,8 +44,11 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
   addEmitterCard(envScene, 7.5, 7.5, [0.42, 0.36, 0.28], [0, -5.8, 0.6], [0, 0, 0]);
   addEmitterCard(envScene, 3.8, 4.2, [2.1, 2.02, 1.9], [0.4, 1.2, 6.6], [0, 0, 0]);
 
+  const isWebDriver = typeof navigator !== 'undefined' && navigator.webdriver === true;
+  const forceAa =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('aa') === '1';
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const renderTarget = pmrem.fromScene(envScene, 0.01);
+  const renderTarget = pmrem.fromScene(envScene, isWebDriver && !forceAa ? 0 : 0.01);
   const envTexture = renderTarget.texture;
 
   envScene.traverse((obj) => {

@@ -510,22 +510,16 @@ if (saveShotsDir) {
   mkdirSync(saveShotsDir, { recursive: true });
 }
 
-async function verifyMobileViewport(vp, targetUrl, isLive, shotsDir, prefix) {
-  const browser = await chromium.launch({
-    executablePath: chromePath,
-    headless: true,
-    args: CHROMIUM_ARGS
-  });
-
+async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, prefix) {
   const failures = [];
   const rows = [];
 
+  const context = await browser.newContext({
+    viewport: vp,
+    deviceScaleFactor: 1,
+    reducedMotion: 'reduce'
+  });
   try {
-    const context = await browser.newContext({
-      viewport: vp,
-      deviceScaleFactor: 1,
-      reducedMotion: 'reduce'
-    });
     const page = await context.newPage();
 
     if (!isLive) {
@@ -626,22 +620,14 @@ async function verifyMobileViewport(vp, targetUrl, isLive, shotsDir, prefix) {
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
     await waitDomCommit(page);
-
-    await context.close();
   } finally {
-    await browser.close();
+    await context.close();
   }
 
   return { failures, rows };
 }
 
-async function verifyDesktopAndFlows(targetUrl, isLive, shotsDir, prefix, mockRequests) {
-  const browser = await chromium.launch({
-    executablePath: chromePath,
-    headless: true,
-    args: CHROMIUM_ARGS
-  });
-
+async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefix, mockRequests) {
   const failures = [];
   const meta = {
     title: '',
@@ -655,13 +641,13 @@ async function verifyDesktopAndFlows(targetUrl, isLive, shotsDir, prefix, mockRe
     resetCleared: false
   };
 
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    reducedMotion: 'reduce',
+    acceptDownloads: true
+  });
   try {
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      deviceScaleFactor: 1,
-      reducedMotion: 'reduce',
-      acceptDownloads: true
-    });
     const page = await context.newPage();
 
     const outboundThreadIds = [];
@@ -948,15 +934,16 @@ async function verifyDesktopAndFlows(targetUrl, isLive, shotsDir, prefix, mockRe
     }
 
     await page.getByRole('button', { name: 'Close dialog' }).click();
-    await context.close();
   } finally {
-    await browser.close();
+    await context.close();
   }
 
   return { failures, meta };
 }
 
 let staticHandle = null;
+let sharedBrowserA = null;
+let sharedBrowserB = null;
 
 try {
   let targetUrl = liveUrl;
@@ -967,13 +954,19 @@ try {
     mockRequests = staticHandle.mockRequests;
   }
 
-  const prefix = liveUrl ? 'live' : 'local';
-  const [mobileResults, desktopResult] = await Promise.all([
-    Promise.all(
-      MOBILE_VIEWPORTS.map((vp) => verifyMobileViewport(vp, targetUrl, Boolean(liveUrl), saveShotsDir, prefix))
-    ),
-    verifyDesktopAndFlows(targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
+  [sharedBrowserA, sharedBrowserB] = await Promise.all([
+    chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
+    chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS })
   ]);
+
+  const prefix = liveUrl ? 'live' : 'local';
+  const [mobile360, mobile390, desktopResult] = await Promise.all([
+    verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
+    verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
+    verifyDesktopAndFlows(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
+  ]);
+
+  const mobileResults = [mobile360, mobile390];
 
   const allFailures = [...mobileResults.flatMap((res) => res.failures), ...desktopResult.failures];
   const summaryRows = mobileResults.flatMap((res) => res.rows);
@@ -999,6 +992,10 @@ try {
     `verify-mobile-ui: PASS (64 Peek+Expanded pixel-verified 3D states + 6 mobile dialog tabs + desktop 16-dock/theme/favicon/chat-reload = 71 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
   );
 } finally {
+  await Promise.all([
+    sharedBrowserA?.close().catch(() => {}),
+    sharedBrowserB?.close().catch(() => {})
+  ]);
   if (staticHandle) {
     staticHandle.server.close();
   }
