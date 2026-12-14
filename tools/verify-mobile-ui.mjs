@@ -804,7 +804,6 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         (expectedCode) =>
           new Promise((resolve) => {
             const deadline = performance.now() + 900;
-            let matched = false;
             const tick = () => {
               const stage = document.querySelector('[data-stage-canvas]');
               const panel = document.querySelector('[data-session-panel]');
@@ -813,13 +812,8 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
               const camPos = stage?.dataset.camPos ?? '';
               const camLook = stage?.dataset.camLook ?? '';
               if (curCode === expectedCode && stageCode === expectedCode && camPos && camLook) {
-                if (matched) {
-                  resolve({ camPos, camLook });
-                  return;
-                }
-                matched = true;
-              } else {
-                matched = false;
+                resolve({ camPos, camLook });
+                return;
               }
               if (performance.now() >= deadline) {
                 resolve({ camPos, camLook });

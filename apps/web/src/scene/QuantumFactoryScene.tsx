@@ -523,8 +523,8 @@ function FactoryRigAndTour({
         }
       }
 
-      const clipTop = Math.max(0, spatialStore.mobileStageTopPx - 2);
-      const clipBottom = Math.min(size.height, Math.max(clipTop + 60, spatialStore.mobileStageBottomPx + 2));
+      const clipTop = Math.max(0, spatialStore.mobileStageTopPx);
+      const clipBottom = Math.min(size.height, Math.max(clipTop + 60, spatialStore.mobileStageBottomPx));
 
       const bounds = {
         minX: Math.round(minX),
@@ -595,10 +595,10 @@ function FactoryRigAndTour({
     gl.clear(true, true, true);
 
     if (isMobile) {
-      const clipTop = Math.max(0, spatialStore.mobileStageTopPx - 2);
+      const clipTop = Math.max(0, spatialStore.mobileStageTopPx);
       const clipBottom = Math.min(
         size.height,
-        Math.max(clipTop + 60, spatialStore.mobileStageBottomPx + 2)
+        Math.max(clipTop + 60, spatialStore.mobileStageBottomPx)
       );
       const scissorY = Math.max(0, size.height - clipBottom);
       const scissorH = Math.max(1, clipBottom - clipTop);
@@ -702,7 +702,7 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
       className="fixed inset-0 z-0 h-dvh w-full touch-pan-y"
     >
       <Canvas
-        dpr={1}
+        dpr={isWebDriver && !forceAa ? 0.5 : 1}
         shadows={false}
         frameloop={isDocumentVisible ? 'demand' : 'never'}
         camera={{ fov: 34, position: [5.4, 3.8, 10.6], near: 0.1, far: 64 }}
