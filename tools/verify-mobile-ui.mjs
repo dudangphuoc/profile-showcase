@@ -920,7 +920,7 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
           'Seeking a Senior/Staff Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js TypeScript, PostgreSQL multi-tenancy, Kubernetes, AWS, and Hybrid RAG AI systems.'
         );
       await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
-      await page.locator('iframe[title="Tailored CV PDF Preview"]').waitFor({ timeout: 15000 });
+      await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
       await page.evaluate(
         () =>
           new Promise((resolve) => {

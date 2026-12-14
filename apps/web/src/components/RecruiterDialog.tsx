@@ -444,7 +444,7 @@ export function RecruiterDialog({
                     )}
                     <iframe
                       src={`${cvMeta.previewUrl}#toolbar=0&navpanes=0`}
-                      title="Tailored CV PDF Preview"
+                      title="A4 CV PDF Preview"
                       className="mt-3 h-72 w-full rounded border border-[#27272a] bg-white"
                     />
                   </div>

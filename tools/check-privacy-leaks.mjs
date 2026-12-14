@@ -34,6 +34,9 @@ const GENERIC_PATTERNS = [
 
 const FORBIDDEN_PUBLIC_UI_STRINGS = [
   'Tailor CV',
+  'tailor cv',
+  'tailored cv',
+  'jd-tailored',
   'A0005',
   'Base CV',
   'Download Base CV',

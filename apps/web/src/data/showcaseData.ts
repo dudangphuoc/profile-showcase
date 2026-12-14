@@ -323,7 +323,7 @@ export const SESSIONS: SessionSpec[] = [
     progressStop: 0.98,
     leaders: [
       { id: 'l16a', code: '16.1', label: 'Verified Track Record', detail: 'Blogic · Vietmap · FPT Software · Aptech ACCP', highlight: true },
-      { id: 'l16b', code: '16.2', label: 'Direct Actions', detail: 'Ask AI · 2-page JD-tailored CV · direct email' }
+      { id: 'l16b', code: '16.2', label: 'Direct Actions', detail: 'Ask AI · Request 2-page A4 CV · direct email' }
     ]
   }
 ];
