@@ -1,19 +1,14 @@
 import type * as THREE from 'three';
 
 export interface MaterialSet {
-  steelBrushed: THREE.MeshStandardMaterial;
-  titaniumSatin: THREE.MeshStandardMaterial;
-  anodizedGraphite: THREE.MeshStandardMaterial;
-  anodizedDark: THREE.MeshStandardMaterial;
-  siliconDie: THREE.MeshStandardMaterial;
-  copperBus: THREE.MeshStandardMaterial;
-  brassStandoff: THREE.MeshStandardMaterial;
-  ceramicSmd: THREE.MeshStandardMaterial;
-  opticalSlab: THREE.MeshStandardMaterial;
-  opticalSlabEtched: THREE.MeshStandardMaterial;
-  amberFilament: THREE.MeshStandardMaterial;
-  amberDim: THREE.MeshStandardMaterial;
-  cowlShell: THREE.MeshStandardMaterial;
-  shroudShell: THREE.MeshStandardMaterial;
+  goldPolished: THREE.MeshStandardMaterial;
+  goldSatin: THREE.MeshStandardMaterial;
+  goldDeep: THREE.MeshStandardMaterial;
+  silverBrushed: THREE.MeshStandardMaterial;
+  silverDark: THREE.MeshStandardMaterial;
+  cableSlate: THREE.MeshStandardMaterial;
+  goldOuterShell: THREE.MeshStandardMaterial;
+  goldRibShell: THREE.MeshStandardMaterial;
+  silverOuterShell: THREE.MeshStandardMaterial;
   dispose: () => void;
 }

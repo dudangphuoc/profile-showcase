@@ -5,19 +5,16 @@ import { ControlDock } from './components/ControlDock';
 import { LeaderLineOverlay } from './components/LeaderLineOverlay';
 import { RecruiterDialog } from './components/RecruiterDialog';
 import { SceneErrorBoundary } from './components/SceneErrorBoundary';
-import { RUNTIME_BLADES, SESSIONS } from './data/showcaseData';
+import { SESSIONS } from './data/showcaseData';
 import { cn } from './lib/cn';
-import { ArchitectureStackScene } from './scene/ArchitectureStackScene';
+import { QuantumChandelierScene } from './scene/QuantumChandelierScene';
 import {
-  BLADE_SESSION_INDEX,
-  resolveBladeFromSession,
   resolveSessionFromProgress,
   scrollToSession,
   spatialStore,
   syncSpatialFromWindow
 } from './store/spatialStore';
 import type { DialogTabId } from './types/DialogTabId';
-import type { RuntimePrismId } from './types/RuntimePrismId';
 
 function detectWebGlSupport(): boolean {
   if (typeof window === 'undefined') {
@@ -65,11 +62,6 @@ export function App() {
       spatialStore.requestRender();
       return next;
     });
-  }, []);
-
-  const handleSelectBladeSession = useCallback((id: RuntimePrismId) => {
-    setMobileSheetExpanded(false);
-    scrollToSession(BLADE_SESSION_INDEX[id]);
   }, []);
 
   useEffect(() => {
@@ -146,7 +138,6 @@ export function App() {
       }
       const nextSession = resolveSessionFromProgress(progress);
       spatialStore.activeSession = nextSession;
-      spatialStore.activeBlade = resolveBladeFromSession(nextSession);
       if (nextSession !== lastSession) {
         lastSession = nextSession;
         setActiveSession(nextSession);
@@ -218,26 +209,25 @@ export function App() {
   }, []);
 
   const currentSession = SESSIONS[activeSession] ?? SESSIONS[0];
-  const inBladeSession = activeSession >= 6 && activeSession <= 9;
+  const lastSessionIndex = SESSIONS.length - 1;
 
   return (
-    <div className="relative min-h-[1540vh] w-full bg-[#0A0B0E] text-[#F3F4F6]">
-      {webglSupported ? (
-        <SceneErrorBoundary fallback={<div className="fixed inset-0 z-0 bg-[#0A0B0E]" />}>
-          <ArchitectureStackScene
-            isDocumentVisible={isDocumentVisible}
-            onSelectBladeSession={handleSelectBladeSession}
-          />
+    <div className="relative min-h-[1760vh] w-full bg-[#09090b] text-[#f4f4f5]">
+      <div aria-hidden="true" className="hexbox-backdrop pointer-events-none fixed inset-0 z-0">
+        <div className="dot-grid h-full w-full" />
+      </div>
+
+      {webglSupported && (
+        <SceneErrorBoundary fallback={null}>
+          <QuantumChandelierScene isDocumentVisible={isDocumentVisible} />
         </SceneErrorBoundary>
-      ) : (
-        <div className="fixed inset-0 z-0 bg-[#0A0B0E]" />
       )}
 
       <div
         aria-hidden="true"
         style={{
           background:
-            'linear-gradient(90deg, rgba(10,11,14,0.95) 0%, rgba(10,11,14,0.82) 38%, rgba(10,11,14,0) 62%)'
+            'linear-gradient(90deg, rgba(9,9,11,0.92) 0%, rgba(9,9,11,0.74) 36%, rgba(9,9,11,0) 58%)'
         }}
         className="pointer-events-none fixed inset-0 z-[5] hidden md:block"
       />
@@ -248,7 +238,7 @@ export function App() {
         ref={progressBarRef}
         aria-hidden="true"
         style={{ transform: 'scaleX(0)' }}
-        className="fixed top-0 right-0 left-0 z-30 h-0.5 origin-left bg-[#D97706]"
+        className="fixed top-0 right-0 left-0 z-30 h-0.5 origin-left bg-[#8b5cf6]"
       />
 
       <header
@@ -259,14 +249,14 @@ export function App() {
           <button
             type="button"
             onClick={() => scrollToSession(0)}
-            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-lg border border-white/10 bg-[#0A0B0E]/80 px-3.5 py-2 text-left transition-colors duration-150 ease-out hover:border-white/25"
+            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-lg border border-[#27272a] bg-[#111113]/85 px-3.5 py-2 text-left transition-colors duration-150 ease-out hover:border-[#8b5cf6]/60"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" aria-hidden="true" />
-            <span className="font-display text-sm font-semibold tracking-tight text-[#F3F4F6]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#a78bfa]" aria-hidden="true" />
+            <span className="font-display text-sm font-semibold tracking-tight text-[#f4f4f5]">
               Vu Vo Hoang
             </span>
-            <span className="hidden font-mono-tech text-[10px] tracking-wider text-[#9CA3AF] uppercase sm:inline">
-              / Architecture Stack
+            <span className="hidden font-mono-tech text-[10px] tracking-wider text-[#a1a1aa] uppercase sm:inline">
+              / Profile
             </span>
           </button>
 
@@ -274,14 +264,14 @@ export function App() {
             <button
               type="button"
               onClick={() => handleOpenDialog('cv')}
-              className="hidden rounded-lg border border-white/10 bg-[#0A0B0E]/80 px-3.5 py-2 text-xs font-medium text-[#D1D5DB] transition-colors duration-150 ease-out hover:border-white/25 hover:text-[#F3F4F6] sm:inline-flex"
+              className="hidden rounded-lg border border-[#27272a] bg-[#111113]/85 px-3.5 py-2 text-xs font-medium text-[#a1a1aa] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/60 hover:text-[#f4f4f5] sm:inline-flex"
             >
               Request CV
             </button>
             <button
               type="button"
               onClick={() => handleOpenDialog('ask')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#F3F4F6] px-3.5 py-2 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#f4f4f5] px-3.5 py-2 text-xs font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white"
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Ask / Connect</span>
@@ -298,7 +288,7 @@ export function App() {
             data-mobile-expanded={mobileSheetExpanded ? 'true' : 'false'}
             data-lenis-prevent={mobileSheetExpanded ? '' : undefined}
             className={cn(
-              'pointer-events-auto w-full rounded-xl border border-white/12 bg-[#0A0B0E]/92 px-3.5 py-2.5 md:max-h-none md:w-[min(46vw,44rem)] md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 2xl:w-[min(44vw,52rem)]',
+              'pointer-events-auto w-full rounded-xl border border-[#27272a] bg-[#111113]/94 px-3.5 py-2.5 md:max-h-none md:w-[min(39vw,38rem)] md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 2xl:w-[min(38vw,46rem)]',
               mobileSheetExpanded
                 ? 'max-h-[46dvh] overflow-y-auto overscroll-contain'
                 : 'overflow-hidden'
@@ -306,32 +296,32 @@ export function App() {
           >
             <button
               type="button"
-              aria-label={mobileSheetExpanded ? 'Collapse session details' : 'Expand session details'}
+              aria-label={mobileSheetExpanded ? 'Collapse layer details' : 'Expand layer details'}
               onClick={() => setMobileSheetExpanded((prev) => !prev)}
               className="mx-auto mb-1.5 flex w-16 justify-center py-0.5 md:hidden"
             >
-              <span className="h-1 w-8 rounded-full bg-white/25" aria-hidden="true" />
+              <span className="h-1 w-8 rounded-full bg-[#27272a]" aria-hidden="true" />
             </button>
 
-            <div className="flex items-start justify-between gap-2 font-mono-tech text-[#9CA3AF] uppercase md:items-center md:gap-4 md:border-t md:border-white/15 md:pt-3">
-              <span className="inline-flex min-w-0 flex-1 items-start gap-1.5 text-[9.5px] leading-snug tracking-[0.08em] break-words text-[#D97706] sm:text-[10px] sm:tracking-[0.13em] md:items-center md:gap-2 md:text-[11px] md:tracking-[0.16em]">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D97706] md:mt-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 break-words">{currentSession.tierTag}</span>
+            <div className="flex items-start justify-between gap-2 font-mono-tech text-[#a1a1aa] uppercase md:items-center md:gap-4 md:border-t md:border-[#27272a] md:pt-3">
+              <span className="inline-flex min-w-0 flex-1 items-start gap-1.5 text-[9.5px] leading-snug tracking-[0.08em] break-words text-[#a78bfa] sm:text-[10px] sm:tracking-[0.13em] md:items-center md:gap-2 md:text-[11px] md:tracking-[0.16em]">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8b5cf6] md:mt-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">{currentSession.layerTag}</span>
               </span>
-              <span className="hidden shrink-0 text-[11px] tracking-[0.16em] md:inline">
+              <span className="hidden shrink-0 text-[11px] tracking-[0.16em] text-[#a1a1aa] md:inline">
                 {currentSession.code}/{String(SESSIONS.length).padStart(2, '0')}
               </span>
               <button
                 type="button"
                 aria-expanded={mobileSheetExpanded}
                 onClick={() => setMobileSheetExpanded((prev) => !prev)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/12 bg-[#14161C]/90 px-2 py-0.5 font-mono-tech text-[10px] font-medium tracking-wider text-[#F3F4F6] uppercase md:hidden"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#27272a] bg-[#18181b] px-2 py-0.5 font-mono-tech text-[10px] font-medium tracking-wider text-[#f4f4f5] uppercase md:hidden"
               >
                 <span>{mobileSheetExpanded ? 'Collapse' : 'Details'}</span>
                 {mobileSheetExpanded ? (
-                  <ChevronDown className="h-3 w-3 text-[#D97706]" aria-hidden="true" />
+                  <ChevronDown className="h-3 w-3 text-[#a78bfa]" aria-hidden="true" />
                 ) : (
-                  <ChevronUp className="h-3 w-3 text-[#D97706]" aria-hidden="true" />
+                  <ChevronUp className="h-3 w-3 text-[#a78bfa]" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -340,7 +330,7 @@ export function App() {
               <h1
                 data-session-title
                 className={cn(
-                  'font-display font-bold tracking-[-0.025em] break-words text-[#F3F4F6] md:mt-3 md:text-[clamp(1.8rem,2.45vw,3.25rem)] md:leading-[1.08]',
+                  'font-display font-bold tracking-[-0.025em] break-words text-[#f4f4f5] md:mt-3 md:text-[clamp(1.8rem,2.4vw,3.15rem)] md:leading-[1.08]',
                   mobileSheetExpanded
                     ? 'mt-2 text-xl leading-[1.15]'
                     : 'mt-1 text-[0.95rem] leading-[1.18] sm:text-[1.02rem]'
@@ -352,7 +342,7 @@ export function App() {
               <h2
                 data-session-title
                 className={cn(
-                  'font-display font-bold tracking-[-0.025em] break-words text-[#F3F4F6] md:mt-3 md:text-[clamp(1.8rem,2.45vw,3.25rem)] md:leading-[1.08]',
+                  'font-display font-bold tracking-[-0.025em] break-words text-[#f4f4f5] md:mt-3 md:text-[clamp(1.8rem,2.4vw,3.15rem)] md:leading-[1.08]',
                   mobileSheetExpanded
                     ? 'mt-2 text-xl leading-[1.15]'
                     : 'mt-1 text-[0.95rem] leading-[1.18] sm:text-[1.02rem]'
@@ -365,7 +355,7 @@ export function App() {
             <p
               data-session-subtitle
               className={cn(
-                'font-mono-tech text-[11px] leading-relaxed text-[#E5E7EB] md:mt-2.5 md:block md:text-[13px]',
+                'font-mono-tech text-[11px] leading-relaxed text-[#f4f4f5]/90 md:mt-2.5 md:block md:text-[13px]',
                 mobileSheetExpanded ? 'mt-1.5 block' : 'hidden'
               )}
             >
@@ -375,7 +365,7 @@ export function App() {
             <p
               data-session-body
               className={cn(
-                'max-w-[64ch] text-[#D5D9E2] md:mt-4 md:line-clamp-none md:text-[clamp(0.95rem,1.04vw,1.16rem)] md:leading-[1.68]',
+                'max-w-[62ch] text-[#a1a1aa] md:mt-4 md:line-clamp-none md:text-[clamp(0.95rem,1.02vw,1.12rem)] md:leading-[1.68]',
                 mobileSheetExpanded
                   ? 'mt-2 text-[13px] leading-relaxed'
                   : 'mt-1 line-clamp-2 text-xs leading-snug'
@@ -387,23 +377,23 @@ export function App() {
             <div
               data-session-breakdown
               className={cn(
-                'grid-cols-1 gap-x-8 gap-y-3 border-t border-white/12 pt-3 sm:grid-cols-2 md:mt-6 md:grid md:gap-y-4 md:pt-4',
+                'grid-cols-1 gap-x-8 gap-y-3 border-t border-[#27272a] pt-3 sm:grid-cols-2 md:mt-6 md:grid md:gap-y-4 md:pt-4',
                 mobileSheetExpanded ? 'mt-3 grid' : 'hidden'
               )}
             >
               <div>
-                <h3 className="font-mono-tech text-[10.5px] font-semibold tracking-[0.16em] text-[#D97706] uppercase">
+                <h3 className="font-mono-tech text-[10.5px] font-semibold tracking-[0.16em] text-[#a78bfa] uppercase">
                   {currentSession.invariantTitle}
                 </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#CBD5E1]">
+                <p className="mt-1.5 text-sm leading-relaxed text-[#a1a1aa]">
                   {currentSession.invariantText}
                 </p>
               </div>
               <div>
-                <h3 className="font-mono-tech text-[10.5px] font-semibold tracking-[0.16em] text-[#9CA3AF] uppercase">
+                <h3 className="font-mono-tech text-[10.5px] font-semibold tracking-[0.16em] text-[#71717a] uppercase">
                   {currentSession.mechanismTitle}
                 </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#CBD5E1]">
+                <p className="mt-1.5 text-sm leading-relaxed text-[#a1a1aa]">
                   {currentSession.mechanismText}
                 </p>
               </div>
@@ -414,53 +404,26 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => scrollToSession(1)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#F3F4F6] px-3 py-1.5 text-[11px] font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white md:gap-2 md:px-4 md:py-2.5 md:text-sm"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white md:gap-2 md:px-4 md:py-2.5 md:text-sm"
                 >
-                  Inspect Tiers
+                  Explore Layers
                   <ArrowRight className="h-3.5 w-3.5 md:h-4 md:w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => handleOpenDialog('cv')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-[#14161C]/80 px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/35 md:gap-2 md:px-4 md:py-2.5 md:text-sm"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-[11px] font-semibold text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 md:gap-2 md:px-4 md:py-2.5 md:text-sm"
                 >
                   Request CV
                 </button>
-                <span className="hidden items-center gap-1.5 pl-1 font-mono-tech text-[11px] text-[#9CA3AF] lg:inline-flex">
-                  <ArrowDown className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-                  Scroll continuously across 14 sessions
+                <span className="hidden items-center gap-1.5 pl-1 font-mono-tech text-[11px] text-[#a1a1aa] lg:inline-flex">
+                  <ArrowDown className="h-3.5 w-3.5 text-[#a78bfa]" aria-hidden="true" />
+                  Scroll across 16 architecture layers
                 </span>
               </div>
             )}
 
-            {inBladeSession && (
-              <div
-                data-blade-switcher
-                className="mt-2 grid grid-cols-2 gap-1.5 md:mt-5 md:flex md:flex-wrap md:gap-2"
-              >
-                {RUNTIME_BLADES.map((blade) => {
-                  const selected = currentSession.bladeId === blade.id;
-                  return (
-                    <button
-                      key={blade.id}
-                      type="button"
-                      data-blade-button={blade.id}
-                      onClick={() => handleSelectBladeSession(blade.id)}
-                      className={cn(
-                        'inline-flex w-full items-center justify-center rounded-md border px-2 py-1.5 text-center font-mono-tech text-[10.5px] leading-tight font-medium transition-colors duration-150 ease-out sm:text-[11px] md:w-auto md:px-3',
-                        selected
-                          ? 'border-[#D97706] bg-[#D97706]/15 text-[#F3F4F6]'
-                          : 'border-white/12 bg-[#14161C]/70 text-[#9CA3AF] hover:border-white/30 hover:text-[#F3F4F6]'
-                      )}
-                    >
-                      {blade.code} {blade.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {activeSession === 13 && (
+            {activeSession === lastSessionIndex && (
               <div className="mt-2.5 space-y-2.5 md:mt-6 md:space-y-3">
                 <div
                   className={cn(
@@ -470,17 +433,17 @@ export function App() {
                 >
                   <a
                     href="mailto:graiden.gr@gmail.com"
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-white/15 bg-[#14161C]/80 px-3 py-2 font-mono-tech text-[11px] text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30 sm:px-3.5 sm:text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-[#27272a] bg-[#18181b] px-3 py-2 font-mono-tech text-[11px] text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 sm:px-3.5 sm:text-xs"
                   >
                     <span className="min-w-0 break-all">graiden.gr@gmail.com</span>
-                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#a78bfa]" aria-hidden="true" />
                   </a>
                   <a
                     href="mailto:profile@hexbox.vn"
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-white/15 bg-[#14161C]/80 px-3 py-2 font-mono-tech text-[11px] text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30 sm:px-3.5 sm:text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-[#27272a] bg-[#18181b] px-3 py-2 font-mono-tech text-[11px] text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 sm:px-3.5 sm:text-xs"
                   >
                     <span className="min-w-0 break-all">profile@hexbox.vn</span>
-                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#a78bfa]" aria-hidden="true" />
                   </a>
                 </div>
 
@@ -488,7 +451,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => handleOpenDialog('ask')}
-                    className="rounded-md bg-[#F3F4F6] px-3 py-1.5 text-[11px] font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white md:px-4 md:py-2.5 md:text-sm"
+                    className="rounded-md bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white md:px-4 md:py-2.5 md:text-sm"
                   >
                     <span className="md:hidden">Ask</span>
                     <span className="hidden md:inline">Ask Assistant</span>
@@ -496,14 +459,14 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => handleOpenDialog('cv')}
-                    className="rounded-md border border-white/20 bg-[#14161C]/80 px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/35 md:px-4 md:py-2.5 md:text-sm"
+                    className="rounded-md border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-[11px] font-semibold text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 md:px-4 md:py-2.5 md:text-sm"
                   >
                     Request CV
                   </button>
                   <button
                     type="button"
                     onClick={() => handleOpenDialog('contact')}
-                    className="rounded-md border border-white/20 bg-[#14161C]/80 px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/35 md:px-4 md:py-2.5 md:text-sm"
+                    className="rounded-md border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-[11px] font-semibold text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 md:px-4 md:py-2.5 md:text-sm"
                   >
                     <span className="md:hidden">Contact</span>
                     <span className="hidden md:inline">Direct Contact</span>
@@ -512,19 +475,19 @@ export function App() {
               </div>
             )}
 
-            {activeSession !== 0 && !inBladeSession && activeSession !== 13 && (
+            {activeSession !== 0 && activeSession !== lastSessionIndex && (
               <div className="mt-2.5 flex items-center gap-2 md:hidden">
                 <button
                   type="button"
                   onClick={() => handleOpenDialog('cv')}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#F3F4F6] px-3 py-1.5 text-[11px] font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white"
                 >
                   Request CV
                 </button>
                 <button
                   type="button"
                   onClick={() => handleOpenDialog('ask')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-[#14161C]/80 px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/35"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-[11px] font-semibold text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70"
                 >
                   Ask
                 </button>
@@ -534,11 +497,11 @@ export function App() {
         )}
       </div>
 
-      <main aria-label="14 architecture stack scroll anchors" className="pointer-events-none relative z-0">
+      <main aria-label="16 profile architecture scroll anchors" className="pointer-events-none relative z-0">
         {SESSIONS.map((session) => (
           <section
             key={session.code}
-            id={`session-${session.code}`}
+            id={`layer-${session.code}`}
             aria-label={session.title}
             className="h-[110vh] w-full"
           />

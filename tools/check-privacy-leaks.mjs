@@ -49,7 +49,23 @@ const FORBIDDEN_PUBLIC_UI_STRINGS = [
   'Available selectively',
   'engineering mandates',
   'Vu Vo Hoàng',
-  'Võ Hoàng Vũ'
+  'Võ Hoàng Vũ',
+  'Edge Mesh Chassis',
+  'copper busbars',
+  'copper toroids',
+  'Stream Ingestion Rotor',
+  'Feature Cartridges',
+  'vault cartridges',
+  'silicon die',
+  'heat-pipes',
+  'louvers',
+  'vernier',
+  'Canopy',
+  '#d97706'
+];
+
+const FORBIDDEN_PUBLIC_REGEXES = [
+  { name: 'legacy-tier-code', regex: /\bT[1-7][AB]?\b/g }
 ];
 
 function collectTextFiles(dir) {
@@ -102,13 +118,27 @@ for (const filePath of files) {
     }
   }
 
-  if (relativePath.startsWith('content/') || relativePath.startsWith('apps/web/')) {
+  const isPublicCopyScope =
+    relativePath.startsWith('content/') ||
+    relativePath.startsWith('apps/web/') ||
+    relativePath === 'README.md' ||
+    relativePath === 'DESIGN.md';
+
+  if (isPublicCopyScope) {
     const lowerContent = content.toLowerCase();
     for (const phrase of FORBIDDEN_PUBLIC_UI_STRINGS) {
       const idx = lowerContent.indexOf(phrase.toLowerCase());
       if (idx !== -1) {
         const line = content.slice(0, idx).split('\n').length;
         findings.push(`${relativePath}:${line} [forbidden-ui-string:${phrase}]`);
+      }
+    }
+    for (const rule of FORBIDDEN_PUBLIC_REGEXES) {
+      rule.regex.lastIndex = 0;
+      const match = rule.regex.exec(content);
+      if (match) {
+        const line = content.slice(0, match.index).split('\n').length;
+        findings.push(`${relativePath}:${line} [${rule.name}:${match[0]}]`);
       }
     }
   }

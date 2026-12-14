@@ -1,46 +1,31 @@
-# DESIGN.md — Profile Showcase (`7-Tier / 14-Session Precision Architecture Stack`)
+# DESIGN.md — Profile Showcase (`16-Layer Quantum Dilution Chandelier`)
 
-Đặc tả thiết kế công nghiệp cho `profile.hexbox.vn`, kết hợp phong cách **Monochrome Graphite Studio** (`#0A0B0E`), điểm nhấn kỹ thuật đồng/hổ phách đơn sắc (`#D97706`), ánh sáng phản chiếu cửa sổ HDR (`PMREMGenerator`), và tương tác cuộn liên tục 14 phiên (`S01`–`S14`) đạt mức 0% tải GPU khi đứng yên.
+Đặc tả thiết kế cho `profile.hexbox.vn`, đồng bộ hệ màu `hexbox.vn` (`#09090b`, lưới chấm `.dot-grid`, vầng sáng tím `#8b5cf6` / `#a78bfa`), mô hình 3D đèn chùm lượng tử 16 lớp (`01`–`16`) dựng trên canvas WebGL trong suốt (`alpha: true`, `frameloop="demand"`, 0% tải GPU khi đứng yên).
 
-## 1. Kiến trúc trải nghiệm (`14-Session Scroll Choreography`)
+## 1. Kiến trúc trải nghiệm (`16-Layer Scroll Choreography`)
 
-- Tài liệu cuộn liên tục `min-h-[1540vh]` (`Lenis` on-demand RAF) dẫn camera telephoto (`fov: 32` desktop / `38` mobile) đi qua **7 tầng phần cứng CNC (`T1`–`T7`)** và **14 phiên phân lớp vi mô (`S01`–`S14`)** mà không đòi hỏi nhấp chuột mở khoá.
-- 4 phiến tính toán đa runtime tại `T5` (`.NET / C#`, `Golang gRPC`, `Node.js / TS`, `Python & MAF`) tự động trượt `+0.30m` và bung 4 tiểu lớp dọc lần lượt ở `S07`–`S10`; 3 tấm kính quang học `T6` tự bung hình quạt ở `S11`; 6 hộp tính năng độc lập `T7A` tự trượt vào rãnh hợp đồng ở `S12`; vỏ `T7B` tự hạ xuống ở chế độ X-Ray `16%` tại `S13` rồi khóa chặt 4 chốt cam thành khối thống nhất ở `S14`.
-- Bố cục chữ biên tập không khung hộp (`unboxed editorial`) tràn màn hình rộng (`1440px`–`3440px`) đi kèm lưới phân tích kiến trúc 2 cột, giữ thẻ đáy gọn trên di động (`< 768px`).
-- Cột đường dẫn kỹ thuật SVG bên phải (`LeaderLineOverlay`, tối đa 7 khe, kiểu đường viền trái `border-l-2`) tự đồng bộ theo khung hình 3D thật, ẩn gọn trên màn hình dưới `768px` và thay bằng thẻ đọc nhanh đơn giản.
-- Thanh điều khiển dưới đáy (`ControlDock`) cung cấp thanh tua 14 mốc (`01`..`14`) cùng công tắc `EXPLODE` và `X-RAY`.
+- Tài liệu cuộn liên tục `min-h-[1760vh]` (`Lenis` on-demand RAF) dẫn camera telephoto (`fov: 32` desktop / `38` di động) qua **16 lớp vật lý (`01`–`16`)** gắn chặt với hồ sơ kỹ thuật thật của Vũ Võ Hoàng (`System Overview` đến `Career & Contact`).
+- Mốc `01` trình diễn toàn khối 16 lớp; mốc `02`–`16` tạo tách trục dọc (`axial split`) trên và dưới lớp đang chọn, nối đường dẫn kỹ thuật SVG (`LeaderLineOverlay`) tới tọa độ 3D thật của lớp đó.
+- `EXPLODE` tách đều cả 16 lớp theo trục dọc; `X-RAY` chuyển vỏ ngoài và gân cong sang độ mờ `22%` để lộ cuộn lò xo vàng, khối RF bạc và bó cáp đồng trục xám bên trong.
+- Thanh điều khiển dưới đáy (`ControlDock`) hiển thị đủ 16 nút `01`–`16` từ `1024px` trở lên và chuyển sang mũi tên `< >` gọn trên di động/tablet.
 
-## 2. Bảng màu đơn sắc & điểm nhấn duy nhất
+## 2. Hệ màu `hexbox.vn`
 
 | Token | Giá trị | Mục đích |
 | --- | --- | --- |
-| `--bg-studio` | `#0A0B0E` | Nền studio than chì mờ toàn viewport |
-| `--surface-panel` | `rgba(10, 11, 14, 0.86)` | Bảng mô tả phiên bên trái & hộp nhãn đường dẫn |
-| `--surface-elevated` | `#14161C` | Thẻ thông số, nút phụ, ô nhập liệu |
-| `--border-hairline` | `rgba(255, 255, 255, 0.09)` | Viền kỹ thuật mảnh 1px |
-| `--text-platinum` | `#F3F4F6` | Tiêu đề, chữ chính, nút CTA chính |
-| `--text-muted` | `#9CA3AF` | Mô tả kiến trúc, nhãn phụ |
-| `--accent-amber` | `#D97706` | Điểm nhấn duy nhất cho mốc hoạt động & thanh chỉ thị 1mm |
+| `--t-bg` | `#09090b` | Nền chính toàn viewport cùng `.dot-grid` & radial glow tím |
+| `--t-surface` | `#111113` | Bảng điều khiển, thẻ đáy di động, hộp nhãn đường dẫn |
+| `--t-surface-2` | `#18181b` | Nút phụ, thẻ gợi ý, khung tin nhắn trợ lý |
+| `--t-overlay` | `#1c1c1f` | Trạng thái hover cho điều khiển |
+| `--t-fg` | `#f4f4f5` | Tiêu đề, chữ chính, nút CTA chính (`#f4f4f5` / `#09090b`) |
+| `--t-fg-muted` | `#a1a1aa` | Mô tả kỹ thuật, nhãn phụ |
+| `--t-line` | `#27272a` | Viền mảnh 1px |
+| `--t-primary` | `#8b5cf6` | Mốc đang chọn, thanh tiến độ, viền focus |
+| `--t-accent` | `#a78bfa` | Chỉ số lớp, biểu tượng điểm nhấn |
 
-- Không dùng gradient tím/đa sắc, không dùng hiệu ứng phát sáng neon hoặc hậu kỳ bloom.
+## 3. Hiệu năng, Favicon, Chat bền vững & CV PDF sạch
 
-## 3. Chữ viết, Phân tầng Z-Index & Vùng an toàn
-
-- Phông chữ: `Space Grotesk` (tiêu đề, `text-balance`), `Inter` (nội dung, `text-pretty`), `JetBrains Mono` (chỉ số, mã tầng `T1`–`T7`, `tabular-nums`), `Lato` (mẫu in CV A4 hai trang).
-- Thang Z-index cố định:
-  - `z-0`: Canvas WebGL 3D cố định & lớp tối góc CSS tĩnh
-  - `z-10`: Đường dẫn SVG kỹ thuật & bảng nội dung 14 phiên (`pointer-events-none` ngoài, `pointer-events-auto` trong thẻ)
-  - `z-20`: Thanh đỉnh và thanh điều khiển 14 phiên dưới đáy (tôn trọng `env(safe-area-inset-*)`)
-  - `z-30`: Thanh tiến độ cuộn 2px đỉnh trang
-  - `z-40`: Hộp thoại Radix Dialog (`Ask`, `Request CV`, `Direct Contact`)
-
-## 4. Hiệu năng 0% GPU khi đứng yên (`frameloop="demand"`)
-
-- `<Canvas frameloop={isDocumentVisible ? 'demand' : 'never'} dpr={1} shadows={false} gl={{ antialias: true, powerPreference: 'low-power' }}>`.
-- Mọi dịch chuyển tầng, tiểu lớp, hộp tính năng, phiến kính và camera dùng `trackLerp`, chỉ gọi `invalidate()` khi `moving === true` và tự dừng hẳn (`0` WebGL draw calls) khi cuộn dừng.
-- Không `EffectComposer`, không shadow map động (dùng bản đồ bóng tiếp xúc sàn tĩnh `256×256`), không gắn `pointermove` kích hoạt render WebGL, và vòng lặp `Lenis` chỉ chạy khi có thao tác cuộn.
-
-## 5. Kết nối Copilot trực tiếp & Giao diện nhà tuyển dụng
-
-- Không tồn tại backend API riêng trong repo: `apps/web` gọi trực tiếp `copilot.v1.ChatService/Stream` qua gRPC-Web tới workspace cô lập và agent `profile-assistant` (`public/copilot-runtime.json`) được Nginx của `profile-web` chuyển tiếp vào cụm `copilot` (`copilot.copilot.svc.cluster.local:8080`).
-- Hộp thoại Radix (`@radix-ui/react-dialog`, `@radix-ui/react-tabs`) phục vụ 3 tab `Ask`, `Request CV` (in/lưu PDF A4 chuẩn `Lato`), và `Direct Contact`.
+- Canvas WebGL dùng `frameloop="demand"`, `dpr={1}`, `shadows={false}`, nền trong suốt `gl.setClearColor(0x000000, 0)` để `.dot-grid` và vầng tím hiển thị liền mạch phía sau mô hình 3D.
+- Favicon `/favicon.svg` (`32×32`, `rx="7"`, `#09090b`, chữ `P` `#f4f4f5`, chấm tím `#a78bfa`) đi kèm tiêu đề `<title>Profile — Vu Vo Hoang</title>`.
+- Hộp thoại `Ask` lưu `sessionKey` (`threadId`) và lịch sử hội thoại trong `localStorage` (`profile.chat.session.v1`), tự khôi phục sau khi tải lại trang và hỗ trợ nút `New chat` xóa phiên.
+- Tab `Request CV` sinh tệp PDF nhị phân A4 2 trang (`Lato`) với siêu dữ liệu sạch (`Title: Vu Vo Hoang — Senior Software Engineer`, không chứa đường dẫn, ngày in trình duyệt hay hậu tố `.html`).

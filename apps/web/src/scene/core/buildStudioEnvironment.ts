@@ -27,8 +27,8 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
 } {
   const envScene = new THREE.Scene();
 
-  const roomGeo = new THREE.BoxGeometry(24, 16, 24);
-  const roomColor = new THREE.Color().setRGB(0.035, 0.038, 0.044, THREE.LinearSRGBColorSpace);
+  const roomGeo = new THREE.BoxGeometry(24, 18, 24);
+  const roomColor = new THREE.Color().setRGB(0.055, 0.058, 0.068, THREE.LinearSRGBColorSpace);
   const roomMat = new THREE.MeshBasicMaterial({
     color: roomColor,
     side: THREE.BackSide,
@@ -36,44 +36,16 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
   });
   envScene.add(new THREE.Mesh(roomGeo, roomMat));
 
-  const windowGroup = new THREE.Group();
-  windowGroup.position.set(-5, 4.2, 4.8);
-  windowGroup.lookAt(0, 0, 0);
-
-  const cols = 4;
-  const rows = 3;
-  const paneW = 1.08;
-  const paneH = 0.92;
-  const gap = 0.22;
-  const totalW = cols * paneW + (cols - 1) * gap;
-  const totalH = rows * paneH + (rows - 1) * gap;
-  const paneColor = new THREE.Color().setRGB(3.4, 3.25, 3.0, THREE.LinearSRGBColorSpace);
-  const paneMat = new THREE.MeshBasicMaterial({
-    color: paneColor,
-    side: THREE.DoubleSide,
-    toneMapped: false
-  });
-  const paneGeo = new THREE.PlaneGeometry(paneW, paneH);
-
-  for (let c = 0; c < cols; c += 1) {
-    for (let r = 0; r < rows; r += 1) {
-      const pane = new THREE.Mesh(paneGeo, paneMat);
-      const x = -totalW / 2 + paneW / 2 + c * (paneW + gap);
-      const y = -totalH / 2 + paneH / 2 + r * (paneH + gap);
-      pane.position.set(x, y, 0);
-      windowGroup.add(pane);
-    }
-  }
-  envScene.add(windowGroup);
-
-  addEmitterCard(envScene, 5.2, 3.4, [0.5, 0.6, 0.74], [6, 1.6, 2], [0, 0, 0]);
-  addEmitterCard(envScene, 5.5, 2.8, [1.35, 1.12, 0.86], [2.5, 2.2, -5.5], [0, 0, 0]);
-  addEmitterCard(envScene, 7.0, 1.6, [0.55, 0.56, 0.58], [0, 6, 0], [0, 0, 0]);
-  addEmitterCard(envScene, 9.0, 9.0, [0.14, 0.12, 0.1], [0, -4, 0], [0, 0, 0]);
-  addEmitterCard(envScene, 3.6, 1.8, [0.75, 0.78, 0.84], [0, 1.8, 6.2], [0, 0, 0]);
+  addEmitterCard(envScene, 6.4, 5.2, [3.6, 3.35, 2.95], [-5.4, 4.4, 5.2], [0, 0, 0]);
+  addEmitterCard(envScene, 5.8, 4.6, [1.85, 1.95, 2.2], [6.2, 2.4, 3.8], [0, 0, 0]);
+  addEmitterCard(envScene, 6.2, 3.6, [2.45, 2.08, 1.48], [2.8, 2.8, -5.8], [0, 0, 0]);
+  addEmitterCard(envScene, 8.2, 2.8, [1.65, 1.6, 1.5], [0, 7.2, 1.2], [0, 0, 0]);
+  addEmitterCard(envScene, 4.4, 5.4, [1.45, 1.38, 1.28], [-6.2, -1.2, -2.5], [0, 0, 0]);
+  addEmitterCard(envScene, 7.5, 7.5, [0.42, 0.36, 0.28], [0, -5.8, 0.6], [0, 0, 0]);
+  addEmitterCard(envScene, 3.8, 4.2, [2.1, 2.02, 1.9], [0.4, 1.2, 6.6], [0, 0, 0]);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const renderTarget = pmrem.fromScene(envScene, 0.008);
+  const renderTarget = pmrem.fromScene(envScene, 0.01);
   const envTexture = renderTarget.texture;
 
   envScene.traverse((obj) => {

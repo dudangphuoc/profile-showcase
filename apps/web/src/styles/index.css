@@ -1,13 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --bg-studio: #0A0B0E;
-  --surface-panel: rgba(10, 11, 14, 0.86);
-  --surface-elevated: #14161C;
-  --border-hairline: rgba(255, 255, 255, 0.09);
-  --text-platinum: #F3F4F6;
-  --text-muted: #9CA3AF;
-  --accent-amber: #D97706;
+  --t-bg: #09090b;
+  --t-surface: #111113;
+  --t-surface-2: #18181b;
+  --t-overlay: #1c1c1f;
+  --t-fg: #f4f4f5;
+  --t-fg-muted: #a1a1aa;
+  --t-fg-subtle: #71717a;
+  --t-line: #27272a;
+  --t-primary: #8b5cf6;
+  --t-primary-fg: #ffffff;
+  --t-accent: #a78bfa;
+}
+
+@page {
+  margin: 0;
 }
 
 html,
@@ -15,8 +23,8 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: var(--bg-studio);
-  color: var(--text-platinum);
+  background-color: var(--t-bg);
+  color: var(--t-fg);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   overflow-x: hidden;
 }
@@ -38,9 +46,16 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-.editorial-panel {
-  background-color: var(--surface-panel);
-  border: 1px solid var(--border-hairline);
+.hexbox-backdrop {
+  background-color: var(--t-bg);
+  background-image:
+    radial-gradient(48rem 22rem at 50% 0%, color-mix(in oklab, #8b5cf6 16%, transparent), transparent 70%),
+    radial-gradient(44rem 18rem at 50% 100%, color-mix(in oklab, #8b5cf6 14%, transparent), transparent 70%);
+}
+
+.dot-grid {
+  background-image: radial-gradient(circle at center, rgb(255 255 255 / 0.17) 1px, transparent 1.6px);
+  background-size: 22px 22px;
 }
 
 .safe-top {
@@ -69,6 +84,6 @@ a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent-amber);
+  outline: 2px solid var(--t-primary);
   outline-offset: 2px;
 }

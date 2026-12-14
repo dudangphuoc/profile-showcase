@@ -974,9 +974,11 @@ export async function renderTailoredCvPdfBytes(
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
   pdfDoc.registerFontkit(fontkit);
-  pdfDoc.setTitle('CV_Vu_Vo_Hoang');
+  pdfDoc.setTitle('Vu Vo Hoang — Senior Software Engineer');
   pdfDoc.setAuthor('Vu Vo Hoang');
   pdfDoc.setSubject(doc.headline);
+  pdfDoc.setCreator('profile.hexbox.vn');
+  pdfDoc.setProducer('profile.hexbox.vn');
 
   const embeddedFonts: CvEmbeddedFonts = {
     regular: await pdfDoc.embedFont(fontBuffers.regular, { subset: true }),

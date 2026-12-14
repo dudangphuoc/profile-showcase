@@ -9,13 +9,13 @@ function renderInlineTokens(tokens: MarkdownInlineToken[], keyPrefix: string) {
     switch (token.type) {
       case 'bold':
         return (
-          <strong key={key} className="font-semibold text-[#F3F4F6]">
+          <strong key={key} className="font-semibold text-[#f4f4f5]">
             {token.value}
           </strong>
         );
       case 'italic':
         return (
-          <em key={key} className="italic text-[#E5E7EB]">
+          <em key={key} className="italic text-[#f4f4f5]/90">
             {token.value}
           </em>
         );
@@ -23,7 +23,7 @@ function renderInlineTokens(tokens: MarkdownInlineToken[], keyPrefix: string) {
         return (
           <code
             key={key}
-            className="rounded border border-white/10 bg-[#0A0B0E] px-1.5 py-0.5 font-mono-tech text-[0.82em] text-[#F3F4F6]"
+            className="rounded border border-[#27272a] bg-[#09090b] px-1.5 py-0.5 font-mono-tech text-[0.82em] text-[#f4f4f5]"
           >
             {token.value}
           </code>
@@ -35,7 +35,7 @@ function renderInlineTokens(tokens: MarkdownInlineToken[], keyPrefix: string) {
             href={token.href}
             target={token.external ? '_blank' : undefined}
             rel={token.external ? 'noopener noreferrer' : undefined}
-            className="underline decoration-[#D97706]/80 underline-offset-2 text-[#F3F4F6] hover:text-[#FBBF24]"
+            className="underline decoration-[#8b5cf6]/80 underline-offset-2 text-[#f4f4f5] hover:text-[#a78bfa]"
           >
             {token.label}
           </a>
@@ -50,26 +50,26 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
   const blocks = parseSafeMarkdown(content);
 
   return (
-    <div className="space-y-2 text-sm leading-relaxed text-[#D1D5DB]">
+    <div className="space-y-2 text-sm leading-relaxed text-[#a1a1aa]">
       {blocks.map((block, index) => {
         const key = `b-${index}`;
         switch (block.type) {
           case 'heading':
             if (block.level === 4) {
               return (
-                <h4 key={key} className="pt-1 text-xs font-semibold tracking-wide text-[#F3F4F6] uppercase">
+                <h4 key={key} className="pt-1 text-xs font-semibold tracking-wide text-[#f4f4f5] uppercase">
                   {renderInlineTokens(block.tokens, key)}
                 </h4>
               );
             }
             return (
-              <h3 key={key} className="pt-1 font-display text-sm font-semibold text-[#F3F4F6]">
+              <h3 key={key} className="pt-1 font-display text-sm font-semibold text-[#f4f4f5]">
                 {renderInlineTokens(block.tokens, key)}
               </h3>
             );
           case 'unordered-list':
             return (
-              <ul key={key} className="list-disc space-y-1 pl-5 text-[#D1D5DB]">
+              <ul key={key} className="list-disc space-y-1 pl-5 text-[#a1a1aa]">
                 {block.items.map((itemTokens, itemIdx) => (
                   <li key={`${key}-li-${itemIdx}`}>
                     {renderInlineTokens(itemTokens, `${key}-li-${itemIdx}`)}
@@ -79,7 +79,7 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
             );
           case 'ordered-list':
             return (
-              <ol key={key} className="list-decimal space-y-1 pl-5 text-[#D1D5DB]">
+              <ol key={key} className="list-decimal space-y-1 pl-5 text-[#a1a1aa]">
                 {block.items.map((itemTokens, itemIdx) => (
                   <li key={`${key}-li-${itemIdx}`}>
                     {renderInlineTokens(itemTokens, `${key}-li-${itemIdx}`)}
@@ -91,7 +91,7 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
             return (
               <pre
                 key={key}
-                className="overflow-x-auto rounded-md border border-white/10 bg-[#0A0B0E] p-3 font-mono-tech text-xs leading-relaxed text-[#E5E7EB]"
+                className="overflow-x-auto rounded-md border border-[#27272a] bg-[#09090b] p-3 font-mono-tech text-xs leading-relaxed text-[#f4f4f5]"
               >
                 <code>{block.code}</code>
               </pre>

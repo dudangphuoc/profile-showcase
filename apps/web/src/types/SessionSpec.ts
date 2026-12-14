@@ -1,11 +1,10 @@
-import type { RuntimePrismId } from './RuntimePrismId';
 import type { SessionLeaderSpec } from './SessionLeaderSpec';
 
 export interface SessionSpec {
   index: number;
   code: string;
   shortLabel: string;
-  tierTag: string;
+  layerTag: string;
   title: string;
   subtitle: string;
   body: string;
@@ -16,6 +15,5 @@ export interface SessionSpec {
   progressStart: number;
   progressEnd: number;
   progressStop: number;
-  bladeId?: RuntimePrismId;
   leaders: SessionLeaderSpec[];
 }

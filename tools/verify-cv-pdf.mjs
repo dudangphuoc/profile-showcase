@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
 import ts from 'typescript';
 
@@ -9,12 +10,21 @@ const coreSourcePath = path.join(rootDir, 'apps/web/src/lib/cvPdfCore.ts');
 const distDir = path.join(rootDir, 'apps/web/dist');
 const tempModulePath = path.join(distDir, '.verify-cv-core.mjs');
 
+const EXPECTED_TITLE = 'Vu Vo Hoang — Senior Software Engineer';
+
 const LEAK_PATTERNS = [
   { name: 'vn-phone', regex: /(?:\+84|0)(?:[\s.-]?)(?:3|5|7|8|9)(?:[\s.-]?\d){8}\b/ },
   { name: 'district-address', regex: /\b(?:District|Quận|Quan)\s+\d{1,2}\b/i },
   { name: 'salary-figure', regex: /\b\d{2,3}\s*(?:million|trieu|triệu)\s*(?:vnd|vnđ|đ)\b/i },
   { name: 'usd-salary', regex: /\$\s?\d{2,3}[,.]\d{3}\b/ },
   { name: 'private-key', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ }
+];
+
+const DIRTY_PDF_PATTERNS = [
+  { name: 'file-url', regex: /file:\/\//i },
+  { name: 'html-extension', regex: /\.html\b/i },
+  { name: 'dirty-cv-title', regex: /CV_Vu_Vo_Hoang/i },
+  { name: 'browser-print-timestamp', regex: /\b\d{1,2}\/\d{1,2}\/\d{2,4},\s*\d{1,2}:\d{2}\s*[AP]M\b/i }
 ];
 
 const LONG_AI_GO_NODE_JD = [
@@ -58,6 +68,41 @@ function loadFontBuffers() {
     italic: new Uint8Array(readFileSync(path.join(fontsDir, 'Lato-italic.ttf'))),
     boldItalic: new Uint8Array(readFileSync(path.join(fontsDir, 'Lato-boldItalic.ttf')))
   };
+}
+
+function extractPdfInspectableText(pdfBytes) {
+  const buf = Buffer.from(pdfBytes);
+  const parts = [buf.toString('latin1')];
+  const streamMarker = Buffer.from('stream');
+  const endMarker = Buffer.from('endstream');
+  let offset = 0;
+
+  while (offset < buf.length) {
+    const startIdx = buf.indexOf(streamMarker, offset);
+    if (startIdx === -1) {
+      break;
+    }
+    let dataStart = startIdx + streamMarker.length;
+    if (buf[dataStart] === 0x0d && buf[dataStart + 1] === 0x0a) {
+      dataStart += 2;
+    } else if (buf[dataStart] === 0x0a) {
+      dataStart += 1;
+    }
+    const endIdx = buf.indexOf(endMarker, dataStart);
+    if (endIdx === -1) {
+      break;
+    }
+    const slice = buf.subarray(dataStart, endIdx);
+    try {
+      const inflated = inflateSync(slice);
+      parts.push(inflated.toString('latin1'));
+    } catch {
+      parts.push(slice.toString('latin1'));
+    }
+    offset = endIdx + endMarker.length;
+  }
+
+  return parts.join('\n');
 }
 
 mkdirSync(distDir, { recursive: true });
@@ -111,9 +156,35 @@ try {
       throw new Error(`[${tc.id}] Unexpectedly small PDF (${pdfBytes.byteLength} bytes)`);
     }
 
-    const loaded = await PDFDocument.load(pdfBytes);
+    const loaded = await PDFDocument.load(pdfBytes, { updateMetadata: false });
     if (loaded.getPageCount() !== 2) {
       throw new Error(`[${tc.id}] Expected 2 pages, got ${loaded.getPageCount()}`);
+    }
+
+    const title = loaded.getTitle() ?? '';
+    const author = loaded.getAuthor() ?? '';
+    const creator = loaded.getCreator() ?? '';
+    const producer = loaded.getProducer() ?? '';
+    const subject = loaded.getSubject() ?? '';
+
+    if (title !== EXPECTED_TITLE) {
+      throw new Error(`[${tc.id}] Expected PDF title "${EXPECTED_TITLE}", got "${title}"`);
+    }
+    if (author !== 'Vu Vo Hoang') {
+      throw new Error(`[${tc.id}] Expected PDF author "Vu Vo Hoang", got "${author}"`);
+    }
+    if (creator !== 'profile.hexbox.vn' || producer !== 'profile.hexbox.vn') {
+      throw new Error(`[${tc.id}] Unexpected PDF creator/producer: "${creator}" / "${producer}"`);
+    }
+
+    const metaCorpus = [title, author, creator, producer, subject].join('\n');
+    const rawCorpus = extractPdfInspectableText(pdfBytes);
+    const combinedCorpus = `${metaCorpus}\n${rawCorpus}`;
+
+    for (const rule of DIRTY_PDF_PATTERNS) {
+      if (rule.regex.test(combinedCorpus)) {
+        throw new Error(`[${tc.id}] Dirty browser-print/title artifact matched ${rule.name}`);
+      }
     }
 
     if (saveDir) {
@@ -121,11 +192,13 @@ try {
     }
 
     console.log(
-      `  ✓ ${tc.id}: ${loaded.getPageCount()} pages, ${(pdfBytes.byteLength / 1024).toFixed(1)} KiB, skills=${doc.skills.length}, matched=[${doc.matchedKeywords.join(', ')}]`
+      `  ✓ ${tc.id}: ${loaded.getPageCount()} pages, ${(pdfBytes.byteLength / 1024).toFixed(1)} KiB, title="${title}", skills=${doc.skills.length}, matched=[${doc.matchedKeywords.join(', ')}]`
     );
   }
 
-  console.log('verify-cv-pdf: PASS (3/3 JD cases produced valid 2-page A4 PDFs, 0 leaks)');
+  console.log(
+    `verify-cv-pdf: PASS (3/3 JD cases produced clean 2-page A4 PDFs, title="${EXPECTED_TITLE}", 0 dirty artifacts, 0 leaks)`
+  );
 } finally {
   rmSync(tempModulePath, { force: true });
 }

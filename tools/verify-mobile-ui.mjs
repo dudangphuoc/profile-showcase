@@ -8,9 +8,9 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(rootDir, 'apps/web/dist');
 const contentDir = path.join(rootDir, 'content');
 
-const SESSION_STOPS = [
-  0.0, 0.075, 0.15, 0.225, 0.3, 0.375, 0.45, 0.525, 0.6, 0.675, 0.75, 0.825, 0.9, 0.975
-];
+const SESSION_STOPS = Array.from({ length: 16 }, (_, idx) =>
+  idx === 0 ? 0.0 : idx === 15 ? 0.98 : Number(((idx + 0.35) / 16).toFixed(4))
+);
 
 const MOBILE_VIEWPORTS = [
   { width: 360, height: 640 },
@@ -29,6 +29,112 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.ico': 'image/x-icon'
 };
+
+const CHROMIUM_ARGS = [
+  '--headless=new',
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu-vsync',
+  '--disable-background-timer-throttling',
+  '--disable-extensions',
+  '--disable-default-apps',
+  '--mute-audio',
+  '--no-first-run',
+  '--use-gl=angle',
+  '--use-angle=swiftshader',
+  '--enable-webgl',
+  '--ignore-gpu-blocklist'
+];
+
+function encodeVarint(value) {
+  const bytes = [];
+  let v = value >>> 0;
+  while (v >= 0x80) {
+    bytes.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  bytes.push(v);
+  return bytes;
+}
+
+function encodeLenDelim(fieldNumber, payload) {
+  if (payload.length === 0) return Buffer.alloc(0);
+  const tag = Buffer.from(encodeVarint((fieldNumber << 3) | 2));
+  const len = Buffer.from(encodeVarint(payload.length));
+  return Buffer.concat([tag, len, payload]);
+}
+
+function encodeString(fieldNumber, value) {
+  if (!value) return Buffer.alloc(0);
+  return encodeLenDelim(fieldNumber, Buffer.from(value, 'utf8'));
+}
+
+function frameGrpcWeb(flag, payload) {
+  const header = Buffer.alloc(5);
+  header[0] = flag;
+  header.writeUInt32BE(payload.length, 1);
+  return Buffer.concat([header, payload]);
+}
+
+function readVarint(buf, start) {
+  let result = 0;
+  let shift = 0;
+  let offset = start;
+  while (offset < buf.length) {
+    const byte = buf[offset] ?? 0;
+    offset += 1;
+    result |= (byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      return { value: result >>> 0, next: offset };
+    }
+    shift += 7;
+  }
+  return { value: result >>> 0, next: offset };
+}
+
+function parseRequestThreadId(rawBody) {
+  if (!rawBody || rawBody.length < 5) return '';
+  const frameLen = rawBody.readUInt32BE(1);
+  const payload = rawBody.subarray(5, 5 + frameLen);
+  let offset = 0;
+  while (offset < payload.length) {
+    const tag = readVarint(payload, offset);
+    offset = tag.next;
+    const fieldNumber = tag.value >>> 3;
+    const wireType = tag.value & 0x7;
+    if (wireType === 2) {
+      const len = readVarint(payload, offset);
+      const slice = payload.subarray(len.next, len.next + len.value);
+      if (fieldNumber === 2) {
+        return slice.toString('utf8');
+      }
+      offset = len.next + len.value;
+    } else if (wireType === 0) {
+      offset = readVarint(payload, offset).next;
+    } else if (wireType === 1) {
+      offset += 8;
+    } else if (wireType === 5) {
+      offset += 4;
+    } else {
+      break;
+    }
+  }
+  return '';
+}
+
+function buildMockCopilotGrpcResponse(threadId, text) {
+  const turn = encodeString(2, threadId);
+  const turnResp = encodeLenDelim(2, turn);
+  const textDelta = encodeString(2, text);
+  const agentEvent = encodeLenDelim(16, textDelta);
+  const deltaResp = encodeLenDelim(1, agentEvent);
+  const trailers = Buffer.from('grpc-status:0\r\n', 'utf8');
+  return Buffer.concat([
+    frameGrpcWeb(0x00, turnResp),
+    frameGrpcWeb(0x00, deltaResp),
+    frameGrpcWeb(0x80, trailers)
+  ]);
+}
 
 function findChromeBinary() {
   const candidates = [
@@ -50,10 +156,36 @@ function findChromeBinary() {
 }
 
 function startStaticServer() {
+  const mockRequests = [];
+  let turnCounter = 0;
+
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
       const pathname = decodeURIComponent(reqUrl.pathname);
+
+      if (req.method === 'POST' && pathname === '/copilot.v1.ChatService/Stream') {
+        const chunks = [];
+        req.on('data', (chunk) => chunks.push(chunk));
+        req.on('end', () => {
+          const bodyBuf = Buffer.concat(chunks);
+          const incomingThreadId = parseRequestThreadId(bodyBuf);
+          turnCounter += 1;
+          const resolvedThreadId = incomingThreadId || 'thr-wave6-persist-001';
+          mockRequests.push({ turn: turnCounter, incomingThreadId, resolvedThreadId });
+          const replyText =
+            turnCounter === 1
+              ? 'Vu Vo Hoang has 8+ years in .NET distributed architecture across 2,000+ merchants.'
+              : 'He also brings 2 years of Golang gRPC and Node.js TypeScript production experience.';
+          const payload = buildMockCopilotGrpcResponse(resolvedThreadId, replyText);
+          res.writeHead(200, {
+            'content-type': 'application/grpc-web+proto',
+            'cache-control': 'no-store'
+          });
+          res.end(payload);
+        });
+        return;
+      }
 
       let filePath = path.join(distDir, pathname === '/' ? 'index.html' : pathname);
       if (pathname.startsWith('/content/')) {
@@ -61,7 +193,12 @@ function startStaticServer() {
       }
 
       if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
-        if (pathname.startsWith('/assets/') || pathname.startsWith('/fonts/') || pathname.startsWith('/api/')) {
+        if (
+          pathname.startsWith('/assets/') ||
+          pathname.startsWith('/fonts/') ||
+          pathname.startsWith('/api/') ||
+          pathname === '/favicon.svg'
+        ) {
           res.writeHead(404, { 'content-type': 'application/json' });
           res.end('{"error":"not-found"}');
           return;
@@ -81,7 +218,7 @@ function startStaticServer() {
         reject(new Error('Failed to bind ephemeral port'));
         return;
       }
-      resolve({ server, url: `http://127.0.0.1:${address.port}` });
+      resolve({ server, url: `http://127.0.0.1:${address.port}`, mockRequests });
     });
   });
 }
@@ -99,7 +236,7 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
   await page.evaluate(
     ({ code, expanded }) =>
       new Promise((resolve) => {
-        const deadline = performance.now() + 1200;
+        const deadline = performance.now() + 1400;
         let matched = false;
 
         const tick = () => {
@@ -156,9 +293,9 @@ async function waitForStageSettle(page, expectedCode, expectedExpanded) {
   );
 }
 
-async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam) {
+async function auditDomAndPixels(page, scopeLabel, checkStageBounds) {
   return page.evaluate(
-    ({ label, checkStage, seam }) => {
+    ({ label, checkStage }) => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const docScrollWidth = document.documentElement.scrollWidth;
@@ -269,7 +406,7 @@ async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam
 
       let objTopY = null;
       let objBottomY = null;
-      let maxRowDelta = null;
+      let cornerAlpha = null;
 
       if (checkStage) {
         if (sheetBottom > dockTop + 1) {
@@ -302,18 +439,15 @@ async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam
             ctx2d.clearRect(0, 0, vw, vh);
             ctx2d.drawImage(glCanvas, 0, 0, vw, vh);
             const data = ctx2d.getImageData(0, 0, vw, vh).data;
+            cornerAlpha = data[(2 * vw + 2) * 4 + 3] ?? 0;
 
             for (let y = 0; y < vh; y += 1) {
               let run = 0;
               let maxRun = 0;
               let total = 0;
-              for (let x = 8; x < vw - 8; x += 1) {
-                const offset = (y * vw + x) * 4;
-                const d =
-                  Math.abs(data[offset] - 10) +
-                  Math.abs(data[offset + 1] - 11) +
-                  Math.abs(data[offset + 2] - 14);
-                if (d >= 36) {
+              for (let x = 4; x < vw - 4; x += 1) {
+                const alpha = data[(y * vw + x) * 4 + 3] ?? 0;
+                if (alpha > 16) {
                   run += 1;
                   total += 1;
                   if (run > maxRun) maxRun = run;
@@ -321,47 +455,19 @@ async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam
                   run = 0;
                 }
               }
-              if (maxRun >= 4 && total >= 6) {
+              if (maxRun >= 3 && total >= 4) {
                 if (objTopY === null) objTopY = y;
                 objBottomY = y;
-              }
-            }
-
-            if (seam && objTopY !== null) {
-              const yStart = Math.max(0, headerBottom + 8);
-              const yEnd = Math.min(vh - 1, objTopY - 8);
-              if (yEnd - yStart >= 4) {
-                const xMin = Math.floor(vw * 0.15);
-                const xMax = Math.max(xMin + 1, Math.floor(vw * 0.85));
-                let prevMean = Number.NaN;
-                let worst = 0;
-                for (let y = yStart; y < yEnd; y += 1) {
-                  let sum = 0;
-                  for (let x = xMin; x < xMax; x += 1) {
-                    const offset = (y * vw + x) * 4;
-                    sum +=
-                      0.2126 * data[offset] +
-                      0.7152 * data[offset + 1] +
-                      0.0722 * data[offset + 2];
-                  }
-                  const mean = sum / (xMax - xMin);
-                  if (!Number.isNaN(prevMean)) {
-                    const delta = Math.abs(mean - prevMean);
-                    if (delta > worst) worst = delta;
-                  }
-                  prevMean = mean;
-                }
-                maxRowDelta = Number(worst.toFixed(2));
-                if (maxRowDelta > 3.0) {
-                  failures.push(`${label}: upper backdrop seam detected maxRowDelta=${maxRowDelta} > 3.0`);
-                }
               }
             }
           }
         }
 
+        if (cornerAlpha !== 0) {
+          failures.push(`${label}: WebGL canvas corner alpha (${cornerAlpha}) !== 0 (expected transparent canvas)`);
+        }
         if (objTopY === null || objBottomY === null) {
-          failures.push(`${label}: no 3D hardware pixels detected on WebGL canvas`);
+          failures.push(`${label}: no 3D Chandelier pixels detected on transparent WebGL canvas`);
         } else {
           if (objTopY < headerBottom + 12) {
             failures.push(
@@ -372,25 +478,6 @@ async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam
             failures.push(
               `${label}: rendered 3D objBottomY (${objBottomY}) > sheetTop - 12 (${sheetTop - 12})`
             );
-          }
-        }
-      }
-
-      const bladeSwitcher = document.querySelector('[data-blade-switcher]');
-      let bladeGrid = null;
-      if (bladeSwitcher && !isHidden(bladeSwitcher)) {
-        const swRect = bladeSwitcher.getBoundingClientRect();
-        const btns = Array.from(bladeSwitcher.querySelectorAll('[data-blade-button]'));
-        const rects = btns.map((b) => b.getBoundingClientRect());
-        const cols = new Set(rects.map((r) => Math.round(r.left / 10)));
-        const rows = new Set(rects.map((r) => Math.round(r.top / 10)));
-        bladeGrid = { count: btns.length, cols: cols.size, rows: rows.size };
-        if (btns.length !== 4 || cols.size !== 2 || rows.size !== 2) {
-          failures.push(`${label}: blade switcher expected 2x2 grid (4 btns), got ${JSON.stringify(bladeGrid)}`);
-        }
-        for (const r of rects) {
-          if (r.right > swRect.right + 1 || r.left < swRect.left - 1) {
-            failures.push(`${label}: blade button clipped outside switcher`);
           }
         }
       }
@@ -409,11 +496,10 @@ async function auditDomAndPixels(page, scopeLabel, checkStageBounds, measureSeam
         objBottomY,
         gapHdr: objTopY !== null ? objTopY - headerBottom : null,
         gapSheet: objBottomY !== null ? sheetTop - objBottomY : null,
-        maxRowDelta,
-        bladeGrid
+        cornerAlpha
       };
     },
-    { label: scopeLabel, checkStage: checkStageBounds, seam: measureSeam }
+    { label: scopeLabel, checkStage: checkStageBounds }
   );
 }
 
@@ -424,23 +510,7 @@ if (saveShotsDir) {
   mkdirSync(saveShotsDir, { recursive: true });
 }
 
-const CHROMIUM_ARGS = [
-  '--headless=new',
-  '--no-sandbox',
-  '--disable-dev-shm-usage',
-  '--disable-gpu-vsync',
-  '--disable-background-timer-throttling',
-  '--disable-extensions',
-  '--disable-default-apps',
-  '--mute-audio',
-  '--no-first-run',
-  '--use-gl=angle',
-  '--use-angle=swiftshader',
-  '--enable-webgl',
-  '--ignore-gpu-blocklist'
-];
-
-async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix, captureDesktop) {
+async function verifyMobileViewport(vp, targetUrl, isLive, shotsDir, prefix) {
   const browser = await chromium.launch({
     executablePath: chromePath,
     headless: true,
@@ -458,15 +528,15 @@ async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix
     });
     const page = await context.newPage();
 
-    if (!liveUrl) {
+    if (!isLive) {
       await page.route(
         (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
         (route) => route.abort()
       );
     }
 
-    const navUrl = saveShotsDir ? `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}aa=1` : targetUrl;
-    await page.goto(navUrl, { waitUntil: liveUrl ? 'networkidle' : 'domcontentloaded' });
+    const navUrl = shotsDir ? `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}aa=1` : targetUrl;
+    await page.goto(navUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
     await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
@@ -478,38 +548,29 @@ async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix
       }, stop);
       await waitForStageSettle(page, code, false);
 
-      const peekLabel = `${vp.width}x${vp.height} S${code} Peek`;
-      const peekAudit = await auditDomAndPixels(page, peekLabel, true, idx === 0 || idx === 6 || idx === 11);
+      const peekLabel = `${vp.width}x${vp.height} L${code} Peek`;
+      const peekAudit = await auditDomAndPixels(page, peekLabel, true);
       failures.push(...peekAudit.failures);
 
-      if (saveShotsDir && (idx === 0 || idx === 6)) {
+      if (shotsDir && (idx === 0 || idx === 7)) {
         await page.screenshot({
           animations: 'disabled',
-          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}.png`)
-        });
-      }
-      if (saveShotsDir && idx === 11) {
-        await page.screenshot({
-          animations: 'disabled',
-          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s12-peek.png`)
+          path: path.join(shotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}-peek.png`)
         });
       }
 
       rows.push({
         vp: `${vp.width}x${vp.height}`,
-        session: `S${code}`,
+        layer: `L${code}`,
         state: 'Peek',
         headerBottom: peekAudit.headerBottom,
         sheetTop: peekAudit.sheetTop,
-        sheetHeight: peekAudit.sheetHeight,
         objTopY: peekAudit.objTopY,
         gapHdr: peekAudit.gapHdr,
         objBottomY: peekAudit.objBottomY,
         gapSheet: peekAudit.gapSheet,
         stageMinY: peekAudit.stageMinY,
-        stageMaxY: peekAudit.stageMaxY,
-        maxRowDelta: peekAudit.maxRowDelta,
-        bladeGrid: peekAudit.bladeGrid
+        stageMaxY: peekAudit.stageMaxY
       });
 
       await page.evaluate(() => {
@@ -518,35 +579,32 @@ async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix
       });
       await waitForStageSettle(page, code, true);
 
-      const expLabel = `${vp.width}x${vp.height} S${code} Expanded`;
-      const expAudit = await auditDomAndPixels(page, expLabel, true, false);
+      const expLabel = `${vp.width}x${vp.height} L${code} Expanded`;
+      const expAudit = await auditDomAndPixels(page, expLabel, true);
       if (!expAudit.expanded) {
         failures.push(`${expLabel}: sheet did not enter expanded state`);
       }
       failures.push(...expAudit.failures);
 
-      if (saveShotsDir && idx === 11) {
+      if (shotsDir && idx === 15) {
         await page.screenshot({
           animations: 'disabled',
-          path: path.join(saveShotsDir, `${prefix}-${vp.width}x${vp.height}-s12-expanded.png`)
+          path: path.join(shotsDir, `${prefix}-${vp.width}x${vp.height}-s16-expanded.png`)
         });
       }
 
       rows.push({
         vp: `${vp.width}x${vp.height}`,
-        session: `S${code}`,
+        layer: `L${code}`,
         state: 'Expanded',
         headerBottom: expAudit.headerBottom,
         sheetTop: expAudit.sheetTop,
-        sheetHeight: expAudit.sheetHeight,
         objTopY: expAudit.objTopY,
         gapHdr: expAudit.gapHdr,
         objBottomY: expAudit.objBottomY,
         gapSheet: expAudit.gapSheet,
         stageMinY: expAudit.stageMinY,
-        stageMaxY: expAudit.stageMaxY,
-        maxRowDelta: expAudit.maxRowDelta,
-        bladeGrid: expAudit.bladeGrid
+        stageMaxY: expAudit.stageMaxY
       });
 
       if (idx === SESSION_STOPS.length - 1) {
@@ -563,26 +621,11 @@ async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix
     for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
       await page.getByRole('tab', { name: tabName, exact: true }).click();
       await waitDomCommit(page);
-      const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false, false);
+      const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
       failures.push(...tabAudit.failures);
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
     await waitDomCommit(page);
-
-    if (captureDesktop && saveShotsDir) {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-      await page.evaluate(
-        () =>
-          new Promise((resolve) => {
-            window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
-          })
-      );
-      await page.screenshot({
-        animations: 'disabled',
-        path: path.join(saveShotsDir, `${prefix}-1440x900-desktop.png`)
-      });
-    }
 
     await context.close();
   } finally {
@@ -592,31 +635,348 @@ async function verifyMobileViewport(vp, targetUrl, liveUrl, saveShotsDir, prefix
   return { failures, rows };
 }
 
+async function verifyDesktopAndFlows(targetUrl, isLive, shotsDir, prefix, mockRequests) {
+  const browser = await chromium.launch({
+    executablePath: chromePath,
+    headless: true,
+    args: CHROMIUM_ARGS
+  });
+
+  const failures = [];
+  const meta = {
+    title: '',
+    faviconStatus: 0,
+    faviconContentType: '',
+    dockCount: 0,
+    cornerAlpha: null,
+    persistedSessionKey: '',
+    turn2ThreadIdSent: '',
+    reloadedMessagesCount: 0,
+    resetCleared: false
+  };
+
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+      reducedMotion: 'reduce',
+      acceptDownloads: true
+    });
+    const page = await context.newPage();
+
+    const outboundThreadIds = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().includes('/copilot.v1.ChatService/Stream')) {
+        const postBuf = req.postDataBuffer();
+        if (postBuf) {
+          outboundThreadIds.push(parseRequestThreadId(postBuf));
+        }
+      }
+    });
+
+    if (!isLive) {
+      await page.route(
+        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+        (route) => route.abort()
+      );
+    }
+
+    const navUrl = shotsDir ? `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}aa=1` : targetUrl;
+    await page.goto(navUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
+    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        })
+    );
+
+    const faviconResp = await page.request.get(new URL('/favicon.svg', targetUrl).href);
+    meta.faviconStatus = faviconResp.status();
+    meta.faviconContentType = faviconResp.headers()['content-type'] ?? '';
+    const faviconText = await faviconResp.text();
+    if (meta.faviconStatus !== 200) {
+      failures.push(`desktop: /favicon.svg returned HTTP ${meta.faviconStatus}`);
+    }
+    if (!meta.faviconContentType.toLowerCase().includes('image/svg+xml')) {
+      failures.push(`desktop: /favicon.svg content-type "${meta.faviconContentType}" missing image/svg+xml`);
+    }
+    if (!faviconText.includes('#09090b') || !faviconText.includes('#f4f4f5') || !faviconText.includes('#a78bfa')) {
+      failures.push('desktop: /favicon.svg missing required hexbox palette fills (#09090b, #f4f4f5, #a78bfa)');
+    }
+
+    const desktopCheck = await page.evaluate(() => {
+      const errs = [];
+      const title = document.title;
+      if (!title.startsWith('Profile')) {
+        errs.push(`desktop: document.title "${title}" does not start with "Profile"`);
+      }
+
+      const rootStyle = getComputedStyle(document.documentElement);
+      const tBg = rootStyle.getPropertyValue('--t-bg').trim().toLowerCase();
+      const tPrimary = rootStyle.getPropertyValue('--t-primary').trim().toLowerCase();
+      if (tBg !== '#09090b') {
+        errs.push(`desktop: --t-bg expected #09090b, got "${tBg}"`);
+      }
+      if (tPrimary !== '#8b5cf6') {
+        errs.push(`desktop: --t-primary expected #8b5cf6, got "${tPrimary}"`);
+      }
+
+      const dotGrid = document.querySelector('.dot-grid');
+      if (!dotGrid || !getComputedStyle(dotGrid).backgroundImage.includes('radial-gradient')) {
+        errs.push('desktop: .dot-grid radial-gradient background missing');
+      }
+
+      let cornerAlpha = null;
+      const glCanvas = document.querySelector('[data-stage-canvas] canvas');
+      if (glCanvas instanceof HTMLCanvasElement) {
+        const off = document.createElement('canvas');
+        off.width = 16;
+        off.height = 16;
+        const ctx = off.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          ctx.clearRect(0, 0, 16, 16);
+          ctx.drawImage(glCanvas, 0, 0, 16, 16, 0, 0, 16, 16);
+          cornerAlpha = ctx.getImageData(2, 2, 1, 1).data[3] ?? null;
+        }
+      }
+      if (cornerAlpha !== 0) {
+        errs.push(`desktop: WebGL canvas corner alpha expected 0, got ${cornerAlpha}`);
+      }
+
+      const dockBtns = Array.from(document.querySelectorAll('[data-layer-btn]'));
+      if (dockBtns.length !== 16) {
+        errs.push(`desktop: expected 16 dock buttons, found ${dockBtns.length}`);
+      }
+      const dockCodes = dockBtns.map((b) => b.getAttribute('data-layer-btn'));
+      for (let i = 1; i <= 16; i += 1) {
+        const code = String(i).padStart(2, '0');
+        if (!dockCodes.includes(code)) {
+          errs.push(`desktop: missing dock button ${code}`);
+        }
+      }
+      for (const btn of dockBtns) {
+        const rect = btn.getBoundingClientRect();
+        if (rect.width < 16 || rect.height < 16 || rect.right > window.innerWidth) {
+          errs.push(`desktop: dock button ${btn.getAttribute('data-layer-btn')} hidden or overflowing`);
+        }
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth) {
+        errs.push(`desktop: horizontal overflow ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
+      }
+
+      const amberRgb = 'rgb(217, 119, 6)';
+      for (const el of Array.from(document.querySelectorAll('header, nav, article, svg *'))) {
+        const s = getComputedStyle(el);
+        const vals = [s.color, s.backgroundColor, s.borderColor, s.borderLeftColor, s.stroke, s.fill];
+        if (vals.some((v) => v && v.includes(amberRgb))) {
+          errs.push(`desktop: forbidden #D97706 / ${amberRgb} detected on <${el.tagName.toLowerCase()}>`);
+          break;
+        }
+      }
+
+      return { errs, title, dockCount: dockBtns.length, cornerAlpha };
+    });
+
+    failures.push(...desktopCheck.errs);
+    meta.title = desktopCheck.title;
+    meta.dockCount = desktopCheck.dockCount;
+    meta.cornerAlpha = desktopCheck.cornerAlpha;
+
+    if (shotsDir) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-s01.png`)
+      });
+
+      await page.evaluate((p) => {
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
+      }, SESSION_STOPS[8]);
+      await page.getByRole('button', { name: /EXPLODE/i }).click();
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+          })
+      );
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-s09-exploded.png`)
+      });
+      await page.getByRole('button', { name: /EXPLODE/i }).click();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    }
+
+    await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
+    await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
+    await page.locator('#dialog-ask-input').fill('Summarize Vu Vo Hoang .NET experience in one sentence.');
+    await page.getByRole('button', { name: /^Send$/i }).click();
+
+    await page.waitForFunction(
+      () => {
+        const raw = window.localStorage.getItem('profile.chat.session.v1');
+        if (!raw) return false;
+        try {
+          const parsed = JSON.parse(raw);
+          const msgs = Array.isArray(parsed.messages) ? parsed.messages : [];
+          const last = msgs[msgs.length - 1];
+          return Boolean(
+            parsed.sessionKey &&
+              msgs.length >= 3 &&
+              last &&
+              last.role === 'assistant' &&
+              typeof last.text === 'string' &&
+              last.text.trim().length > 10
+          );
+        } catch {
+          return false;
+        }
+      },
+      undefined,
+      { timeout: isLive ? 45000 : 10000 }
+    );
+
+    const savedAfterTurn1 = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('profile.chat.session.v1');
+      return raw ? JSON.parse(raw) : null;
+    });
+    if (!savedAfterTurn1?.sessionKey) {
+      failures.push('desktop: chat turn 1 did not persist sessionKey in localStorage');
+    } else {
+      meta.persistedSessionKey = savedAfterTurn1.sessionKey;
+    }
+
+    await page.reload({ waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
+    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
+    await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
+
+    const afterReload = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('profile.chat.session.v1');
+      const parsed = raw ? JSON.parse(raw) : null;
+      const domCount = document.querySelectorAll('[data-chat-messages] [data-chat-role]').length;
+      const domText = document.querySelector('[data-chat-messages]')?.textContent ?? '';
+      return { parsed, domCount, domText };
+    });
+
+    meta.reloadedMessagesCount = afterReload.domCount;
+    if (afterReload.domCount < 3 || !afterReload.domText.includes('Summarize Vu Vo Hoang')) {
+      failures.push(`desktop: chat messages did not restore after page.reload() (count=${afterReload.domCount})`);
+    }
+    if (afterReload.parsed?.sessionKey !== meta.persistedSessionKey) {
+      failures.push(
+        `desktop: sessionKey changed across reload (${afterReload.parsed?.sessionKey} !== ${meta.persistedSessionKey})`
+      );
+    }
+
+    if (shotsDir) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-ask-reloaded.png`)
+      });
+    }
+
+    await page.locator('#dialog-ask-input').fill('What about Golang experience?');
+    await page.getByRole('button', { name: /^Send$/i }).click();
+
+    await page.waitForFunction(
+      () => {
+        const raw = window.localStorage.getItem('profile.chat.session.v1');
+        if (!raw) return false;
+        try {
+          const parsed = JSON.parse(raw);
+          const msgs = Array.isArray(parsed.messages) ? parsed.messages : [];
+          const last = msgs[msgs.length - 1];
+          return Boolean(
+            msgs.length >= 5 &&
+              last &&
+              last.role === 'assistant' &&
+              typeof last.text === 'string' &&
+              last.text.trim().length > 10
+          );
+        } catch {
+          return false;
+        }
+      },
+      undefined,
+      { timeout: isLive ? 45000 : 10000 }
+    );
+
+    const turn2Sent =
+      outboundThreadIds[outboundThreadIds.length - 1] ??
+      mockRequests[mockRequests.length - 1]?.incomingThreadId ??
+      '';
+    meta.turn2ThreadIdSent = turn2Sent;
+    if (turn2Sent !== meta.persistedSessionKey) {
+      failures.push(
+        `desktop: follow-up turn 2 did not send persisted sessionKey ("${turn2Sent}" !== "${meta.persistedSessionKey}")`
+      );
+    }
+
+    await page.locator('[data-new-chat-btn]').click();
+    await waitDomCommit(page);
+    const afterReset = await page.evaluate(() => ({
+      storage: window.localStorage.getItem('profile.chat.session.v1'),
+      domCount: document.querySelectorAll('[data-chat-messages] [data-chat-role]').length
+    }));
+    meta.resetCleared = afterReset.storage === null && afterReset.domCount === 1;
+    if (!meta.resetCleared) {
+      failures.push(`desktop: New chat button did not reset localStorage and message list (${JSON.stringify(afterReset)})`);
+    }
+
+    if (shotsDir) {
+      await page.getByRole('tab', { name: 'Request CV', exact: true }).click();
+      await page.locator('#dialog-role-input').fill('Staff Distributed Systems & AI Engineer');
+      await page
+        .locator('#dialog-jd-input')
+        .fill(
+          'Seeking a Senior/Staff Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js TypeScript, PostgreSQL multi-tenancy, Kubernetes, AWS, and Hybrid RAG AI systems.'
+        );
+      await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
+      await page.locator('iframe[title="Tailored CV PDF Preview"]').waitFor({ timeout: 15000 });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.setTimeout(resolve, 600);
+          })
+      );
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-cv-preview.png`)
+      });
+    }
+
+    await page.getByRole('button', { name: 'Close dialog' }).click();
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+
+  return { failures, meta };
+}
+
 let staticHandle = null;
 
 try {
   let targetUrl = liveUrl;
+  let mockRequests = [];
   if (!targetUrl) {
     staticHandle = await startStaticServer();
     targetUrl = staticHandle.url;
+    mockRequests = staticHandle.mockRequests;
   }
 
   const prefix = liveUrl ? 'live' : 'local';
-  const results = await Promise.all(
-    MOBILE_VIEWPORTS.map((vp, idx) =>
-      verifyMobileViewport(
-        vp,
-        targetUrl,
-        liveUrl,
-        saveShotsDir,
-        prefix,
-        idx === MOBILE_VIEWPORTS.length - 1
-      )
-    )
-  );
+  const [mobileResults, desktopResult] = await Promise.all([
+    Promise.all(
+      MOBILE_VIEWPORTS.map((vp) => verifyMobileViewport(vp, targetUrl, Boolean(liveUrl), saveShotsDir, prefix))
+    ),
+    verifyDesktopAndFlows(targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
+  ]);
 
-  const allFailures = results.flatMap((res) => res.failures);
-  const summaryRows = results.flatMap((res) => res.rows);
+  const allFailures = [...mobileResults.flatMap((res) => res.failures), ...desktopResult.failures];
+  const summaryRows = mobileResults.flatMap((res) => res.rows);
 
   if (allFailures.length > 0) {
     console.error(`verify-mobile-ui FAILED (${allFailures.length} violations):`);
@@ -627,12 +987,8 @@ try {
   }
 
   if (process.env.PRINT_SWEEP_TABLE === '1') {
-    console.log(JSON.stringify(summaryRows, null, 2));
+    console.log(JSON.stringify({ desktopMeta: desktopResult.meta, rows: summaryRows }, null, 2));
   }
-  const worstDelta = Math.max(
-    0,
-    ...summaryRows.map((row) => (typeof row.maxRowDelta === 'number' ? row.maxRowDelta : 0))
-  );
   const minGapHdr = Math.min(
     ...summaryRows.map((row) => (typeof row.gapHdr === 'number' ? row.gapHdr : 999))
   );
@@ -640,7 +996,7 @@ try {
     ...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999))
   );
   console.log(
-    `verify-mobile-ui: PASS (56 Peek+Expanded pixel-verified 3D states + 6 dialog tabs = 62 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, maxUpperSeamDelta=${worstDelta})`
+    `verify-mobile-ui: PASS (64 Peek+Expanded pixel-verified 3D states + 6 mobile dialog tabs + desktop 16-dock/theme/favicon/chat-reload = 71 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
   );
 } finally {
   if (staticHandle) {

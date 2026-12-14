@@ -38,7 +38,7 @@ function buildGroundedPreamble(): string {
     `Greeting Style: When the visitor greets you (such as "chào", "hello", "hi"), reply briefly and warmly in 2–3 sentences introducing Vu Vo Hoang's distributed systems and AI engineering profile and inviting questions about .NET, Go, Node.js, Python, multi-tenant or IoT scale, or pasting a JD in Request CV.`,
     `Role: ${profileJson.headline}. Availability: ${profileJson.availability}.`,
     `Summary: ${profileJson.summary}`,
-    `Scale & Architecture: 7-tier distributed systems (offline-capable edge mesh, dedicated DB-per-tenant + fail-closed scoping on shared catalogs across 2,000+ tenant nodes, broker-mediated Protobuf messaging, 100K-endpoint IoT stream ingestion at ~10K msg/s under 5s E2E, polyglot .NET 8+y / Golang 2y / Node.js 2y / Python & MAF workflows, Hybrid RAG with Qdrant + Memgraph and pre-retrieval ACL, isolated feature units & OpenTelemetry observability).`,
+    `Scale & Architecture: 16-layer distributed backend and AI architecture (Clean Architecture & CQRS, .NET 8+y / Golang 2y / Node.js 2y / Python & MAF, dedicated DB-per-tenant + signed-JWT scoping across 2,000+ merchants, broker-mediated RabbitMQ/Kafka Protobuf messaging & CAP outbox, resumable append-only migrations, 100K-endpoint JT808 IoT ingestion at ~10K msg/s under 5s E2E, polyglot SQL Server/PostgreSQL/Redis/ClickHouse/MongoDB, Hybrid RAG with Qdrant + Memgraph and pre-retrieval ACL, F&B POS ecosystem, Merchant Portal with dual OCR & 80%+ faster onboarding, AWS/Kubernetes/Private Mesh & OpenTelemetry).`,
     `Skills: ${skillsSummary}.`,
     `Career: ${experienceSummary}.`,
     `Key Systems: ${projectsSummary}.`,

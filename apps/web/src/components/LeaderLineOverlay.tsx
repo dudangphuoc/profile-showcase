@@ -22,12 +22,12 @@ export function LeaderLineOverlay() {
       }
 
       const rightGutter = Math.max(28, Math.min(112, width * 0.045));
-      const labelWidth = Math.round(Math.max(260, Math.min(340, width * 0.17)));
+      const labelWidth = Math.round(Math.max(256, Math.min(336, width * 0.17)));
       const rightRailX = width - rightGutter - labelWidth;
       const count = Math.min(MAX_SLOTS, leaders.length);
       const isDense = count >= 6;
-      const topStart = isDense ? Math.max(88, height * 0.13) : Math.max(128, height * 0.22);
-      const usableHeight = isDense ? height * 0.72 : height * 0.54;
+      const topStart = isDense ? Math.max(88, height * 0.13) : Math.max(132, height * 0.24);
+      const usableHeight = isDense ? height * 0.72 : height * 0.48;
       const slotGap = Math.min(isDense ? 92 : 96, usableHeight / Math.max(1, count));
 
       for (let i = 0; i < MAX_SLOTS; i += 1) {
@@ -52,17 +52,17 @@ export function LeaderLineOverlay() {
           'points',
           `${anchorX.toFixed(1)},${anchorY.toFixed(1)} ${elbowX.toFixed(1)},${targetY.toFixed(1)} ${rightRailX.toFixed(1)},${targetY.toFixed(1)}`
         );
-        line.style.opacity = item.active ? '0.94' : '0.42';
-        line.setAttribute('stroke', item.active ? '#D97706' : '#9CA3AF');
+        line.style.opacity = item.active ? '0.94' : '0.45';
+        line.setAttribute('stroke', item.active ? '#8b5cf6' : '#71717a');
 
         dot.setAttribute('cx', anchorX.toFixed(1));
         dot.setAttribute('cy', anchorY.toFixed(1));
         dot.style.opacity = '0.96';
-        dot.setAttribute('fill', item.active ? '#D97706' : '#F3F4F6');
+        dot.setAttribute('fill', item.active ? '#a78bfa' : '#f4f4f5');
 
         box.style.opacity = '1';
         box.style.width = `${labelWidth}px`;
-        box.style.borderLeftColor = item.active ? '#D97706' : 'rgba(255, 255, 255, 0.22)';
+        box.style.borderLeftColor = item.active ? '#8b5cf6' : '#27272a';
         box.style.transform = `translate3d(${Math.round(rightRailX)}px, ${Math.round(targetY - 22)}px, 0)`;
 
         const codeEl = codeRefs.current[i];
@@ -72,7 +72,7 @@ export function LeaderLineOverlay() {
           codeEl.textContent = item.code;
         }
         if (codeEl) {
-          codeEl.style.color = item.active ? '#D97706' : '#9CA3AF';
+          codeEl.style.color = item.active ? '#a78bfa' : '#a1a1aa';
         }
         if (titleEl && titleEl.textContent !== item.label) {
           titleEl.textContent = item.label;
@@ -91,71 +91,69 @@ export function LeaderLineOverlay() {
   }, []);
 
   return (
-    <>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-10 hidden overflow-hidden md:block"
-      >
-        <svg className="h-full w-full">
-          {Array.from({ length: MAX_SLOTS }).map((_, idx) => (
-            <g key={idx}>
-              <polyline
-                ref={(el) => {
-                  svgLineRefs.current[idx] = el;
-                }}
-                fill="none"
-                stroke="#9CA3AF"
-                strokeWidth="1"
-                style={{ opacity: 0 }}
-              />
-              <circle
-                ref={(el) => {
-                  svgDotRefs.current[idx] = el;
-                }}
-                r="2.5"
-                fill="#F3F4F6"
-                style={{ opacity: 0 }}
-              />
-            </g>
-          ))}
-        </svg>
-
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-10 hidden overflow-hidden md:block"
+    >
+      <svg className="h-full w-full">
         {Array.from({ length: MAX_SLOTS }).map((_, idx) => (
-          <div
-            key={idx}
-            ref={(el) => {
-              labelBoxRefs.current[idx] = el;
-            }}
-            data-leader-slot={idx}
-            style={{ opacity: 0 }}
-            className="fixed top-0 left-0 border-l-2 border-white/25 bg-[#0A0B0E]/68 py-1.5 pr-2 pl-3"
-          >
-            <div className="flex items-baseline gap-2">
-              <span
-                ref={(el) => {
-                  codeRefs.current[idx] = el;
-                }}
-                data-leader-code
-                className="font-mono-tech text-[10.5px] font-semibold tracking-wider text-zinc-400"
-              />
-              <span
-                ref={(el) => {
-                  titleRefs.current[idx] = el;
-                }}
-                data-leader-title
-                className="text-xs font-medium text-zinc-100"
-              />
-            </div>
+          <g key={idx}>
+            <polyline
+              ref={(el) => {
+                svgLineRefs.current[idx] = el;
+              }}
+              fill="none"
+              stroke="#71717a"
+              strokeWidth="1"
+              style={{ opacity: 0 }}
+            />
+            <circle
+              ref={(el) => {
+                svgDotRefs.current[idx] = el;
+              }}
+              r="2.5"
+              fill="#f4f4f5"
+              style={{ opacity: 0 }}
+            />
+          </g>
+        ))}
+      </svg>
+
+      {Array.from({ length: MAX_SLOTS }).map((_, idx) => (
+        <div
+          key={idx}
+          ref={(el) => {
+            labelBoxRefs.current[idx] = el;
+          }}
+          data-leader-slot={idx}
+          style={{ opacity: 0 }}
+          className="fixed top-0 left-0 border-l-2 border-[#27272a] bg-[#111113]/78 py-1.5 pr-2 pl-3"
+        >
+          <div className="flex items-baseline gap-2">
             <span
               ref={(el) => {
-                detailRefs.current[idx] = el;
+                codeRefs.current[idx] = el;
               }}
-              data-leader-detail
-              className="mt-0.5 block font-mono-tech text-[10px] leading-snug text-zinc-400"
+              data-leader-code
+              className="font-mono-tech text-[10.5px] font-semibold tracking-wider text-[#a1a1aa]"
+            />
+            <span
+              ref={(el) => {
+                titleRefs.current[idx] = el;
+              }}
+              data-leader-title
+              className="text-xs font-medium text-[#f4f4f5]"
             />
           </div>
-        ))}
-      </div>
-    </>
+          <span
+            ref={(el) => {
+              detailRefs.current[idx] = el;
+            }}
+            data-leader-detail
+            className="mt-0.5 block font-mono-tech text-[10px] leading-snug text-[#a1a1aa]"
+          />
+        </div>
+      ))}
+    </div>
   );
 }

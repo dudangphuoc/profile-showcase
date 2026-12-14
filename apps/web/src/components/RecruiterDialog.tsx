@@ -1,9 +1,15 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Check, CheckCircle2, Copy, Download, Mail, Send, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Download, Mail, RotateCcw, Send, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CONVERSATION_SUGGESTIONS } from '../data/showcaseData';
+import {
+  clearPersistedChatSession,
+  createDefaultIntroMessage,
+  loadPersistedChatSession,
+  savePersistedChatSession
+} from '../lib/chatSessionStorage';
 import { cn } from '../lib/cn';
 import { streamCopilotChat } from '../lib/copilotClient';
 import type { ChatMessage } from '../types/ChatMessage';
@@ -12,23 +18,26 @@ import type { GeneratedCvMeta } from '../types/GeneratedCvMeta';
 import type { RecruiterDialogProps } from '../types/RecruiterDialogProps';
 import { MarkdownMessage } from './MarkdownMessage';
 
+function isStaleThreadError(code: string, message: string): boolean {
+  const lower = message.toLowerCase();
+  return code === 'copilot-grpc-5' || lower.includes('not_found') || lower.includes('not found');
+}
+
 export function RecruiterDialog({
   open,
   activeTab,
   onOpenChange,
   onTabChange
 }: RecruiterDialogProps) {
-  const [chatThreadId, setChatThreadId] = useState<string | undefined>(undefined);
-
+  const initialSession = useRef(loadPersistedChatSession());
+  const [chatThreadId, setChatThreadId] = useState<string | undefined>(
+    initialSession.current?.sessionKey
+  );
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'intro',
-      role: 'assistant',
-      text: 'Ask about Vu Vo Hoang’s distributed architecture, multi-tenant platforms, real-time IoT ingestion, Node.js, Golang, or AI engineering experience. English and Vietnamese are both supported.'
-    }
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    initialSession.current?.messages ?? [createDefaultIntroMessage()]
+  );
 
   const [targetRole, setTargetRole] = useState('');
   const [jobDescription, setJobDescription] = useState('');
@@ -68,25 +77,38 @@ export function RecruiterDialog({
   const [contactFeedback, setContactFeedback] = useState('');
   const [copiedEmail, setCopiedEmail] = useState('');
 
+  const handleResetChat = () => {
+    if (asking) {
+      return;
+    }
+    clearPersistedChatSession();
+    setChatThreadId(undefined);
+    setMessages([createDefaultIntroMessage()]);
+    setQuestion('');
+  };
+
   const submitQuestion = async (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed || asking) {
       return;
     }
 
-    const assistantId = `a-${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, role: 'user', text: trimmed },
+    const userId = `u-${Date.now()}`;
+    const assistantId = `a-${Date.now() + 1}`;
+    const nextWithPending: ChatMessage[] = [
+      ...messages,
+      { id: userId, role: 'user', text: trimmed },
       { id: assistantId, role: 'assistant', text: '' }
-    ]);
+    ];
+    setMessages(nextWithPending);
+    savePersistedChatSession(chatThreadId, nextWithPending);
     setQuestion('');
     setAsking(true);
 
-    try {
-      const result = await streamCopilotChat({
+    const runAttempt = async (threadIdToUse: string | undefined) =>
+      streamCopilotChat({
         question: trimmed,
-        threadId: chatThreadId,
+        threadId: threadIdToUse,
         onDelta: (chunk) => {
           setMessages((prev) =>
             prev.map((item) =>
@@ -96,29 +118,45 @@ export function RecruiterDialog({
         }
       });
 
+    try {
+      let activeThread = chatThreadId;
+      let result = await runAttempt(activeThread);
+
+      if (!result.ok && activeThread && isStaleThreadError(result.code, result.message)) {
+        activeThread = undefined;
+        setChatThreadId(undefined);
+        setMessages((prev) =>
+          prev.map((item) => (item.id === assistantId ? { ...item, text: '' } : item))
+        );
+        result = await runAttempt(undefined);
+      }
+
       if (result.ok) {
-        if (result.threadId) {
-          setChatThreadId(result.threadId);
-        }
-        setMessages((prev) =>
-          prev.map((item) => (item.id === assistantId ? { ...item, text: result.answer } : item))
+        const nextThreadId = result.threadId || activeThread;
+        setChatThreadId(nextThreadId);
+        const finalized = nextWithPending.map((item) =>
+          item.id === assistantId ? { ...item, text: result.answer } : item
         );
+        setMessages(finalized);
+        savePersistedChatSession(nextThreadId, finalized);
       } else {
-        setMessages((prev) =>
-          prev.map((item) => (item.id === assistantId ? { ...item, text: result.message } : item))
+        const finalized = nextWithPending.map((item) =>
+          item.id === assistantId ? { ...item, text: result.message } : item
         );
+        setMessages(finalized);
+        savePersistedChatSession(activeThread, finalized);
       }
     } catch {
-      setMessages((prev) =>
-        prev.map((item) =>
-          item.id === assistantId
-            ? {
-                ...item,
-                text: 'Connection was interrupted. Please try again or email graiden.gr@gmail.com.'
-              }
-            : item
-        )
+      const finalized = nextWithPending.map((item) =>
+        item.id === assistantId
+          ? {
+              ...item,
+              text: 'Connection was interrupted. Please try again or email graiden.gr@gmail.com.'
+            }
+          : item
       );
+      setMessages(finalized);
+      savePersistedChatSession(chatThreadId, finalized);
     } finally {
       setAsking(false);
     }
@@ -198,19 +236,19 @@ export function RecruiterDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/80" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-40 flex max-h-[88dvh] w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0A0B0E] text-[#F3F4F6] shadow-2xl">
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
+        <Dialog.Content className="fixed top-1/2 left-1/2 z-40 flex max-h-[88dvh] w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-[#27272a] bg-[#09090b] text-[#f4f4f5] shadow-2xl">
+          <div className="flex items-center justify-between gap-2 border-b border-[#27272a] px-4 py-3.5 sm:px-5 sm:py-4">
             <div className="min-w-0">
-              <Dialog.Title className="font-display text-base font-semibold text-[#F3F4F6]">
+              <Dialog.Title className="font-display text-base font-semibold text-[#f4f4f5]">
                 Vu Vo Hoang
               </Dialog.Title>
-              <Dialog.Description className="text-xs text-[#9CA3AF]">
+              <Dialog.Description className="text-xs text-[#a1a1aa]">
                 Ask questions, request a role-focused résumé, or send a direct message.
               </Dialog.Description>
             </div>
             <Dialog.Close
               aria-label="Close dialog"
-              className="shrink-0 rounded-md border border-white/10 p-1.5 text-[#9CA3AF] transition-colors duration-150 ease-out hover:border-white/25 hover:text-[#F3F4F6]"
+              className="shrink-0 rounded-md border border-[#27272a] p-1.5 text-[#a1a1aa] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/60 hover:text-[#f4f4f5]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </Dialog.Close>
@@ -221,7 +259,7 @@ export function RecruiterDialog({
             onValueChange={(value) => onTabChange(value as DialogTabId)}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <Tabs.List className="grid grid-cols-3 gap-1 border-b border-white/10 bg-[#0E1015] px-4 py-2 sm:px-5 sm:py-2.5">
+            <Tabs.List className="grid grid-cols-3 gap-1 border-b border-[#27272a] bg-[#111113] px-4 py-2 sm:px-5 sm:py-2.5">
               {(
                 [
                   { id: 'ask', label: 'Ask' },
@@ -235,8 +273,8 @@ export function RecruiterDialog({
                   className={cn(
                     'min-w-0 rounded-md px-2 py-2 text-center text-[11px] leading-tight font-semibold transition-colors duration-150 ease-out sm:px-3 sm:text-xs',
                     activeTab === tab.id
-                      ? 'bg-[#F3F4F6] text-[#0A0B0E]'
-                      : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
+                      ? 'bg-[#f4f4f5] text-[#09090b]'
+                      : 'text-[#a1a1aa] hover:text-[#f4f4f5]'
                   )}
                 >
                   {tab.label}
@@ -245,6 +283,22 @@ export function RecruiterDialog({
             </Tabs.List>
 
             <Tabs.Content value="ask" className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="min-w-0 font-mono-tech text-[10px] tracking-wider text-[#a1a1aa] uppercase">
+                  {chatThreadId ? 'Session saved' : 'Assistant'}
+                </span>
+                <button
+                  type="button"
+                  data-new-chat-btn
+                  disabled={asking}
+                  onClick={handleResetChat}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#27272a] bg-[#18181b] px-2.5 py-1 font-mono-tech text-[10px] font-medium text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3 w-3 text-[#a78bfa]" aria-hidden="true" />
+                  <span>New chat</span>
+                </button>
+              </div>
+
               <div className="mb-3 flex flex-wrap gap-1.5">
                 {CONVERSATION_SUGGESTIONS.map((prompt) => (
                   <button
@@ -254,7 +308,7 @@ export function RecruiterDialog({
                     onClick={() => {
                       void submitQuestion(prompt);
                     }}
-                    className="max-w-full rounded-md border border-white/10 bg-[#14161C] px-2.5 py-1 text-left text-xs whitespace-normal break-words text-[#D1D5DB] transition-colors duration-150 ease-out hover:border-[#D97706]/60 hover:text-[#F3F4F6] disabled:opacity-50 sm:px-3"
+                    className="max-w-full rounded-md border border-[#27272a] bg-[#18181b] px-2.5 py-1 text-left text-xs whitespace-normal break-words text-[#a1a1aa] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70 hover:text-[#f4f4f5] disabled:opacity-50 sm:px-3"
                   >
                     {prompt}
                   </button>
@@ -263,16 +317,18 @@ export function RecruiterDialog({
 
               <div
                 aria-live="polite"
-                className="min-h-32 max-h-72 flex-1 space-y-3 overflow-y-auto rounded-lg border border-white/10 bg-[#0E1015] p-3 sm:min-h-48 sm:p-4"
+                data-chat-messages
+                className="min-h-32 max-h-72 flex-1 space-y-3 overflow-y-auto rounded-lg border border-[#27272a] bg-[#111113] p-3 sm:min-h-48 sm:p-4"
               >
                 {messages.map((message) => (
                   <div
                     key={message.id}
+                    data-chat-role={message.role}
                     className={cn(
                       'rounded-lg px-3 py-2 text-sm leading-relaxed break-words sm:px-3.5 sm:py-2.5',
                       message.role === 'user'
-                        ? 'ml-6 whitespace-pre-wrap border border-[#D97706]/40 bg-[#D97706]/10 text-[#F3F4F6] sm:ml-10'
-                        : 'mr-3 border border-white/10 bg-[#14161C] text-[#D1D5DB] sm:mr-6'
+                        ? 'ml-6 whitespace-pre-wrap border border-[#8b5cf6]/45 bg-[#8b5cf6]/12 text-[#f4f4f5] sm:ml-10'
+                        : 'mr-3 border border-[#27272a] bg-[#18181b] text-[#a1a1aa] sm:mr-6'
                     )}
                   >
                     {message.role === 'assistant' ? (
@@ -301,12 +357,12 @@ export function RecruiterDialog({
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="Ask about systems, scale, Node.js, Golang, or AI..."
                   maxLength={1200}
-                  className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0E1015] px-3 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280] sm:px-3.5"
+                  className="min-w-0 flex-1 rounded-md border border-[#27272a] bg-[#111113] px-3 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a] sm:px-3.5"
                 />
                 <button
                   type="submit"
                   disabled={asking || !question.trim()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#F3F4F6] px-3.5 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-50 sm:px-4"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#f4f4f5] px-3.5 py-2.5 text-xs font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-50 sm:px-4"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   Send
@@ -315,13 +371,13 @@ export function RecruiterDialog({
             </Tabs.Content>
 
             <Tabs.Content value="cv" className="min-w-0 overflow-y-auto p-4 sm:p-5">
-              <p className="text-xs leading-relaxed text-[#9CA3AF]">
+              <p className="text-xs leading-relaxed text-[#a1a1aa]">
                 Share a role description to generate and download a focused 2-page A4 PDF résumé aligned with matching production systems and architecture.
               </p>
 
               <form onSubmit={handleGenerateCv} className="mt-4 space-y-3.5">
                 <div>
-                  <label htmlFor="dialog-role-input" className="block text-xs font-medium text-[#D1D5DB]">
+                  <label htmlFor="dialog-role-input" className="block text-xs font-medium text-[#f4f4f5]/90">
                     Role Title (Optional)
                   </label>
                   <input
@@ -330,12 +386,12 @@ export function RecruiterDialog({
                     value={targetRole}
                     onChange={(event) => setTargetRole(event.target.value)}
                     placeholder="e.g. Senior Backend Engineer (.NET / Golang / AI)"
-                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                    className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="dialog-jd-input" className="block text-xs font-medium text-[#D1D5DB]">
+                  <label htmlFor="dialog-jd-input" className="block text-xs font-medium text-[#f4f4f5]/90">
                     Role Description
                   </label>
                   <textarea
@@ -344,14 +400,14 @@ export function RecruiterDialog({
                     value={jobDescription}
                     onChange={(event) => setJobDescription(event.target.value)}
                     placeholder="Paste the job description or key engineering requirements (minimum 30 characters)..."
-                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                    className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={generating}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-60"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#f4f4f5] px-4 py-2.5 text-xs font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white disabled:opacity-60"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   {generating ? 'Generating A4 PDF...' : 'Generate & Download A4 PDF'}
@@ -360,36 +416,36 @@ export function RecruiterDialog({
 
               <div aria-live="polite" className="mt-3">
                 {cvNotice && (
-                  <p className="rounded-md border border-white/10 bg-[#14161C] px-3.5 py-2.5 text-xs text-[#D1D5DB]">
+                  <p className="rounded-md border border-[#27272a] bg-[#18181b] px-3.5 py-2.5 text-xs text-[#a1a1aa]">
                     {cvNotice}
                   </p>
                 )}
 
                 {cvMeta && (
-                  <div className="rounded-md border border-[#D97706]/35 bg-[#D97706]/10 p-3.5 text-xs text-[#F3F4F6]">
+                  <div className="rounded-md border border-[#8b5cf6]/40 bg-[#8b5cf6]/10 p-3.5 text-xs text-[#f4f4f5]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 font-semibold">
-                        <CheckCircle2 className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
+                        <CheckCircle2 className="h-4 w-4 text-[#a78bfa]" aria-hidden="true" />
                         Downloaded {cvMeta.filename} ({cvMeta.pageCount}-page A4 PDF)
                       </div>
                       <a
                         href={cvMeta.previewUrl}
                         download={cvMeta.filename}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#0E1015] px-2.5 py-1 text-[11px] font-medium text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/30"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#27272a] bg-[#111113] px-2.5 py-1 text-[11px] font-medium text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         Download PDF Again
                       </a>
                     </div>
                     {cvMeta.matchedKeywords && (
-                      <p className="mt-1.5 text-[11px] text-[#D1D5DB]">
+                      <p className="mt-1.5 text-[11px] text-[#a1a1aa]">
                         Highlighted focus: {cvMeta.matchedKeywords}
                       </p>
                     )}
                     <iframe
-                      src={cvMeta.previewUrl}
+                      src={`${cvMeta.previewUrl}#toolbar=0&navpanes=0`}
                       title="Tailored CV PDF Preview"
-                      className="mt-3 h-72 w-full rounded border border-white/10 bg-white"
+                      className="mt-3 h-72 w-full rounded border border-[#27272a] bg-white"
                     />
                   </div>
                 )}
@@ -405,16 +461,16 @@ export function RecruiterDialog({
                     onClick={() => {
                       void handleCopyEmail(email);
                     }}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-white/10 bg-[#0E1015] px-3 py-2 font-mono-tech text-xs text-[#F3F4F6] transition-colors duration-150 ease-out hover:border-white/25"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-[#27272a] bg-[#111113] px-3 py-2 font-mono-tech text-xs text-[#f4f4f5] transition-colors duration-150 ease-out hover:border-[#8b5cf6]/70"
                   >
                     <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#a78bfa]" aria-hidden="true" />
                       <span className="min-w-0 break-all">{email}</span>
                     </span>
                     {copiedEmail === email ? (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#a78bfa]" aria-hidden="true" />
                     ) : (
-                      <Copy className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" aria-hidden="true" />
+                      <Copy className="h-3.5 w-3.5 shrink-0 text-[#a1a1aa]" aria-hidden="true" />
                     )}
                   </button>
                 ))}
@@ -423,7 +479,7 @@ export function RecruiterDialog({
               <form onSubmit={handleContactSubmit} className="space-y-3.5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="dialog-contact-name" className="block text-xs font-medium text-[#D1D5DB]">
+                    <label htmlFor="dialog-contact-name" className="block text-xs font-medium text-[#f4f4f5]/90">
                       Name
                     </label>
                     <input
@@ -434,11 +490,11 @@ export function RecruiterDialog({
                       value={contactName}
                       onChange={(event) => setContactName(event.target.value)}
                       placeholder="Alex Nguyen"
-                      className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                      className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="dialog-contact-email" className="block text-xs font-medium text-[#D1D5DB]">
+                    <label htmlFor="dialog-contact-email" className="block text-xs font-medium text-[#f4f4f5]/90">
                       Email
                     </label>
                     <input
@@ -448,13 +504,13 @@ export function RecruiterDialog({
                       value={contactEmail}
                       onChange={(event) => setContactEmail(event.target.value)}
                       placeholder="alex@company.com"
-                      className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                      className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="dialog-contact-company" className="block text-xs font-medium text-[#D1D5DB]">
+                  <label htmlFor="dialog-contact-company" className="block text-xs font-medium text-[#f4f4f5]/90">
                     Company (Optional)
                   </label>
                   <input
@@ -463,12 +519,12 @@ export function RecruiterDialog({
                     value={contactCompany}
                     onChange={(event) => setContactCompany(event.target.value)}
                     placeholder="Organization or team"
-                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                    className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="dialog-contact-message" className="block text-xs font-medium text-[#D1D5DB]">
+                  <label htmlFor="dialog-contact-message" className="block text-xs font-medium text-[#f4f4f5]/90">
                     Message
                   </label>
                   <textarea
@@ -479,20 +535,20 @@ export function RecruiterDialog({
                     value={contactMessage}
                     onChange={(event) => setContactMessage(event.target.value)}
                     placeholder="Share role scope, engineering stack, or inquiry details..."
-                    className="mt-1.5 w-full rounded-md border border-white/10 bg-[#0E1015] px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder:text-[#6B7280]"
+                    className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-md bg-[#F3F4F6] px-4 py-2.5 text-xs font-semibold text-[#0A0B0E] transition-colors duration-150 ease-out hover:bg-white"
+                  className="inline-flex items-center gap-2 rounded-md bg-[#f4f4f5] px-4 py-2.5 text-xs font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   Compose Email
                 </button>
 
                 {contactFeedback && (
-                  <p aria-live="polite" className="rounded-md border border-white/10 bg-[#14161C] px-3.5 py-2.5 text-xs text-[#D1D5DB]">
+                  <p aria-live="polite" className="rounded-md border border-[#27272a] bg-[#18181b] px-3.5 py-2.5 text-xs text-[#a1a1aa]">
                     {contactFeedback}
                   </p>
                 )}
