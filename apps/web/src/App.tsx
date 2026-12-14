@@ -40,6 +40,16 @@ export function App() {
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
+  const dialogOpenRef = useRef(false);
+
+  useEffect(() => {
+    dialogOpenRef.current = dialogOpen;
+    if (dialogOpen) {
+      spatialStore.lenis?.stop();
+    } else {
+      spatialStore.lenis?.start();
+    }
+  }, [dialogOpen]);
 
   const handleOpenDialog = useCallback((tab: DialogTabId) => {
     setDialogTab(tab);
@@ -186,10 +196,16 @@ export function App() {
     });
 
     const onNativeScroll = () => {
+      if (dialogOpenRef.current) {
+        return;
+      }
       syncSpatialFromWindow();
       syncSession(spatialStore.progress);
     };
     const onWheelOrTouch = () => {
+      if (dialogOpenRef.current) {
+        return;
+      }
       kickLenis();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
@@ -292,10 +308,12 @@ export function App() {
             data-session-panel={currentSession.code}
             data-mobile-expanded={mobileSheetExpanded ? 'true' : 'false'}
             data-lenis-prevent={mobileSheetExpanded ? '' : undefined}
+            data-lenis-prevent-wheel={mobileSheetExpanded ? '' : undefined}
+            data-lenis-prevent-touch={mobileSheetExpanded ? '' : undefined}
             className={cn(
-              'pointer-events-auto w-full rounded-xl border border-[#27272a] bg-[#111113]/94 px-3.5 py-2.5 md:max-h-none md:w-[min(39vw,38rem)] md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 2xl:w-[min(38vw,46rem)]',
+              'pointer-events-auto w-full rounded-xl border border-[#27272a] bg-[#111113]/94 px-3.5 py-2.5 md:max-h-none md:w-[min(36.5vw,35rem)] md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 xl:w-[min(37vw,36rem)] 2xl:w-[min(38vw,46rem)]',
               mobileSheetExpanded
-                ? 'max-h-[46dvh] overflow-y-auto overscroll-contain'
+                ? 'dark-scrollbar max-h-[46dvh] overflow-y-auto overscroll-contain'
                 : 'overflow-hidden'
             )}
           >

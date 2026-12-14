@@ -175,8 +175,16 @@ function startStaticServer() {
           mockRequests.push({ turn: turnCounter, incomingThreadId, resolvedThreadId });
           const replyText =
             turnCounter === 1
-              ? 'Vu Vo Hoang has 8+ years in .NET distributed architecture across 2,000+ merchants.'
-              : 'He also brings 2 years of Golang gRPC and Node.js TypeScript production experience.';
+              ? [
+                  '### Distributed Architecture Breakdown',
+                  '',
+                  '- **.NET & Clean Architecture (8+ years):** Sealed CQRS handlers, separated read/write EF Core sessions, external `.sql` query files, source-generated JSON, and Native AOT readiness.',
+                  '- **Multi-Tenant Cloud POS (2,000+ merchants):** Dedicated DB-per-tenant isolation with fail-closed signed-JWT scoping, hierarchical `Store > Tenant > Platform` zero-migration config, and ~500 orders/sec NDJSON tax ledgers.',
+                  '- **Real-Time IoT JT808 Ingestion (100K endpoints):** High-concurrency binary/hex decoding for ~50K concurrent vehicles at ~10K msg/s under 5s end-to-end latency and 99% uptime.',
+                  '- **Applied AI & Hybrid RAG:** Self-hosted Microsoft Agent Framework (MAF) DAG orchestration, Qdrant vector search, Memgraph entity-graph traversal, and pre-retrieval tenant ACL guardrails.',
+                  '- **Cloud, Mesh & SRE:** AWS, Kubernetes, self-hosted private mesh across 2,000+ sites, OpenTelemetry tracing, and sub-minute CI/CD pipelines.'
+                ].join('\n')
+              : 'He also brings 2 years of Golang gRPC (Gin, Fiber, Echo, Protobuf) and Node.js TypeScript production experience.';
           const payload = buildMockCopilotGrpcResponse(resolvedThreadId, replyText);
           res.writeHead(200, {
             'content-type': 'application/grpc-web+proto',
@@ -229,6 +237,25 @@ async function waitDomCommit(page) {
       new Promise((resolve) => {
         window.setTimeout(resolve, 0);
       })
+  );
+}
+
+async function waitForWheelScroll(page, selector, timeoutMs = 450) {
+  await page.evaluate(
+    ({ sel, limit }) =>
+      new Promise((resolve) => {
+        const deadline = performance.now() + limit;
+        const tick = () => {
+          const el = document.querySelector(sel);
+          if ((el && el.scrollTop > 0) || performance.now() >= deadline) {
+            window.requestAnimationFrame(() => resolve());
+            return;
+          }
+          window.requestAnimationFrame(tick);
+        };
+        window.requestAnimationFrame(tick);
+      }),
+    { sel: selector, limit: timeoutMs }
   );
 }
 
@@ -652,6 +679,46 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       await waitDomCommit(page);
       const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
       failures.push(...tabAudit.failures);
+      if (tabName === 'Direct Contact') {
+        const contactState = await page.evaluate(() => {
+          const scroller = document.querySelector('[data-dialog-scroll="contact"]');
+          const rect = scroller?.getBoundingClientRect();
+          const panel = document.querySelector('[data-session-panel]');
+          return {
+            scrollHeight: scroller?.scrollHeight ?? 0,
+            clientHeight: scroller?.clientHeight ?? 0,
+            x: rect ? rect.left + rect.width * 0.5 : 0,
+            y: rect ? rect.top + Math.min(80, rect.height * 0.5) : 0,
+            beforeSession: panel?.getAttribute('data-session-panel') ?? '',
+            beforeWindowY: Math.round(window.scrollY)
+          };
+        });
+        if (contactState.scrollHeight > contactState.clientHeight + 20) {
+          await page.mouse.move(contactState.x, contactState.y);
+          await page.mouse.wheel(0, 220);
+          await waitForWheelScroll(page, '[data-dialog-scroll="contact"]');
+          const afterContact = await page.evaluate(() => {
+            const scroller = document.querySelector('[data-dialog-scroll="contact"]');
+            const panel = document.querySelector('[data-session-panel]');
+            return {
+              scrollTop: scroller?.scrollTop ?? 0,
+              afterSession: panel?.getAttribute('data-session-panel') ?? '',
+              afterWindowY: Math.round(window.scrollY)
+            };
+          });
+          if (afterContact.scrollTop <= 0) {
+            failures.push(`${vp.width}x${vp.height} Dialog:Direct Contact wheel did not scroll (scrollTop=${afterContact.scrollTop})`);
+          }
+          if (
+            afterContact.afterSession !== contactState.beforeSession ||
+            Math.abs(afterContact.afterWindowY - contactState.beforeWindowY) > 1
+          ) {
+            failures.push(
+              `${vp.width}x${vp.height} Dialog:Direct Contact wheel leaked scroll to background (${contactState.beforeWindowY} -> ${afterContact.afterWindowY})`
+            );
+          }
+        }
+      }
     }
     await page.getByRole('button', { name: 'Close dialog' }).click();
     await waitDomCommit(page);
@@ -674,6 +741,10 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     distinctWaypoints: 0,
     activeSledZ: 0,
     idleDraws: -1,
+    minCorridorGap: 999,
+    maxRackRight: 0,
+    askWheelScrollTop: 0,
+    cvWheelScrollTop: 0,
     persistedSessionKey: '',
     turn2ThreadIdSent: '',
     reloadedMessagesCount: 0,
@@ -837,6 +908,8 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     const camPoints = [];
     const distinctKeys = new Set();
     let minActiveSledZ = Number.POSITIVE_INFINITY;
+    let minCorridorGap = Number.POSITIVE_INFINITY;
+    let maxRackRight = 0;
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
       const code = String(idx + 1).padStart(2, '0');
@@ -858,12 +931,14 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
               const camPos = stage?.dataset.camPos ?? '';
               const camLook = stage?.dataset.camLook ?? '';
               const activeSledZ = stage?.dataset.activeSledZ ?? '';
-              if (curCode === expectedCode && stageCode === expectedCode && camPos && camLook) {
-                resolve({ camPos, camLook, activeSledZ });
+              const rackBoundsRaw = stage?.dataset.rackScreenBounds ?? '';
+              const articleRight = panel ? Math.round(panel.getBoundingClientRect().right) : 0;
+              if (curCode === expectedCode && stageCode === expectedCode && camPos && camLook && rackBoundsRaw) {
+                resolve({ camPos, camLook, activeSledZ, rackBoundsRaw, articleRight });
                 return;
               }
               if (performance.now() >= deadline) {
-                resolve({ camPos, camLook, activeSledZ });
+                resolve({ camPos, camLook, activeSledZ, rackBoundsRaw, articleRight });
                 return;
               }
               window.requestAnimationFrame(tick);
@@ -879,6 +954,23 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         distinctKeys.add(coords.map((n) => Math.round(n * 4) / 4).join(','));
       } else {
         failures.push(`desktop: missing data-cam-pos telemetry on bay ${code}`);
+      }
+
+      if (telemetry.rackBoundsRaw) {
+        const rb = JSON.parse(telemetry.rackBoundsRaw);
+        const gap = rb.minX - telemetry.articleRight;
+        if (gap < minCorridorGap) minCorridorGap = gap;
+        if (rb.maxX > maxRackRight) maxRackRight = rb.maxX;
+        if (rb.minX < telemetry.articleRight + 24) {
+          failures.push(
+            `desktop: bay ${code} rack minX (${rb.minX}) < article.right + 24 (${telemetry.articleRight + 24})`
+          );
+        }
+        if (rb.maxX > 1440 - 20) {
+          failures.push(`desktop: bay ${code} rack maxX (${rb.maxX}) > 1420`);
+        }
+      } else {
+        failures.push(`desktop: missing data-rack-screen-bounds on bay ${code}`);
       }
 
       if (idx >= 1 && idx <= 14) {
@@ -947,6 +1039,30 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     await waitDomCommit(page);
     await page.getByRole('button', { name: 'EXPLODE' }).click();
     await waitDomCommit(page);
+    const explodeCorridor = await page.evaluate(() => {
+      const stage = document.querySelector('[data-stage-canvas]');
+      const panel = document.querySelector('[data-session-panel]');
+      const raw = stage?.dataset.rackScreenBounds ?? '';
+      return {
+        rb: raw ? JSON.parse(raw) : null,
+        articleRight: panel ? Math.round(panel.getBoundingClientRect().right) : 0
+      };
+    });
+    if (explodeCorridor.rb) {
+      const gap = explodeCorridor.rb.minX - explodeCorridor.articleRight;
+      if (gap < minCorridorGap) minCorridorGap = gap;
+      if (explodeCorridor.rb.maxX > maxRackRight) maxRackRight = explodeCorridor.rb.maxX;
+      if (explodeCorridor.rb.minX < explodeCorridor.articleRight + 24) {
+        failures.push(
+          `desktop: EXPLODE rack minX (${explodeCorridor.rb.minX}) < article.right + 24 (${explodeCorridor.articleRight + 24})`
+        );
+      }
+      if (explodeCorridor.rb.maxX > 1440 - 20) {
+        failures.push(`desktop: EXPLODE rack maxX (${explodeCorridor.rb.maxX}) > 1420`);
+      }
+    }
+    meta.minCorridorGap = Number.isFinite(minCorridorGap) ? minCorridorGap : 0;
+    meta.maxRackRight = maxRackRight;
     if (shotsDir) {
       await page.screenshot({
         animations: 'disabled',
@@ -980,7 +1096,37 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
 
     await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
     await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
-    await page.locator('#dialog-ask-input').fill('Summarize Vu Vo Hoang .NET experience in one sentence.');
+
+    const scrollbarAudit = await page.evaluate(() => {
+      const chatEl = document.querySelector('[data-chat-messages]');
+      const docScheme = getComputedStyle(document.documentElement).colorScheme;
+      const chatStyle = chatEl ? getComputedStyle(chatEl) : null;
+      const webkitWidth = chatEl ? getComputedStyle(chatEl, '::-webkit-scrollbar').width : '';
+      return {
+        docScheme,
+        scrollbarWidth: chatStyle?.scrollbarWidth ?? '',
+        scrollbarColor: chatStyle?.scrollbarColor ?? '',
+        webkitWidth
+      };
+    });
+    if (scrollbarAudit.docScheme !== 'dark') {
+      failures.push(`desktop: documentElement colorScheme expected "dark", got "${scrollbarAudit.docScheme}"`);
+    }
+    if (scrollbarAudit.scrollbarWidth !== 'thin') {
+      failures.push(`desktop: chat scrollbarWidth expected "thin", got "${scrollbarAudit.scrollbarWidth}"`);
+    }
+    if (scrollbarAudit.scrollbarColor.includes('255, 255, 255')) {
+      failures.push(`desktop: chat scrollbarColor contains white ("${scrollbarAudit.scrollbarColor}")`);
+    }
+    if (scrollbarAudit.webkitWidth !== '6px') {
+      failures.push(`desktop: chat ::-webkit-scrollbar width expected "6px", got "${scrollbarAudit.webkitWidth}"`);
+    }
+
+    await page
+      .locator('#dialog-ask-input')
+      .fill(
+        'Provide a detailed multi-bullet breakdown of Vu Vo Hoang production architecture across .NET, Golang, Multi-Tenant POS, IoT JT808, and Hybrid RAG.'
+      );
     await page.getByRole('button', { name: /^Send$/i }).click();
 
     await page.waitForFunction(
@@ -1031,7 +1177,7 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     });
 
     meta.reloadedMessagesCount = afterReload.domCount;
-    if (afterReload.domCount < 3 || !afterReload.domText.includes('Summarize Vu Vo Hoang')) {
+    if (afterReload.domCount < 3 || !afterReload.domText.includes('breakdown of Vu Vo Hoang')) {
       failures.push(`desktop: chat messages did not restore after page.reload() (count=${afterReload.domCount})`);
     }
     if (afterReload.parsed?.sessionKey !== meta.persistedSessionKey) {
@@ -1045,6 +1191,56 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         animations: 'disabled',
         path: path.join(shotsDir, `${prefix}-1440x900-ask-reloaded.png`)
       });
+    }
+
+    const askScrollPre = await page.evaluate(() => {
+      const chatEl = document.querySelector('[data-chat-messages]');
+      const panel = document.querySelector('[data-session-panel]');
+      const rect = chatEl?.getBoundingClientRect();
+      return {
+        scrollHeight: chatEl?.scrollHeight ?? 0,
+        clientHeight: chatEl?.clientHeight ?? 0,
+        x: rect ? rect.left + rect.width * 0.5 : 0,
+        y: rect ? rect.top + rect.height * 0.5 : 0,
+        beforeSession: panel?.getAttribute('data-session-panel') ?? '',
+        beforeWindowY: Math.round(window.scrollY)
+      };
+    });
+    if (askScrollPre.scrollHeight <= askScrollPre.clientHeight + 60) {
+      failures.push(
+        `desktop: Ask chat container did not overflow for wheel scroll check (${askScrollPre.scrollHeight} <= ${askScrollPre.clientHeight} + 60)`
+      );
+    } else {
+      await page.mouse.move(askScrollPre.x, askScrollPre.y);
+      await page.mouse.wheel(0, 220);
+      await waitForWheelScroll(page, '[data-chat-messages]');
+      const askScrollPost = await page.evaluate(() => {
+        const chatEl = document.querySelector('[data-chat-messages]');
+        const panel = document.querySelector('[data-session-panel]');
+        return {
+          scrollTop: chatEl?.scrollTop ?? 0,
+          afterSession: panel?.getAttribute('data-session-panel') ?? '',
+          afterWindowY: Math.round(window.scrollY)
+        };
+      });
+      meta.askWheelScrollTop = Math.round(askScrollPost.scrollTop);
+      if (askScrollPost.scrollTop <= 0) {
+        failures.push(`desktop: Ask chat wheel did not scroll (scrollTop=${askScrollPost.scrollTop})`);
+      }
+      if (
+        askScrollPost.afterSession !== askScrollPre.beforeSession ||
+        Math.abs(askScrollPost.afterWindowY - askScrollPre.beforeWindowY) > 1
+      ) {
+        failures.push(
+          `desktop: Ask chat wheel leaked scroll to background (${askScrollPre.beforeWindowY} -> ${askScrollPost.afterWindowY})`
+        );
+      }
+      if (shotsDir) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(shotsDir, `${prefix}-1440x900-ask-scrolled-dark-scrollbar.png`)
+        });
+      }
     }
 
     await page.locator('#dialog-ask-input').fill('What about Golang experience?');
@@ -1095,20 +1291,62 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
       failures.push(`desktop: New chat button did not reset localStorage and message list (${JSON.stringify(afterReset)})`);
     }
 
-    if (shotsDir) {
-      await page.getByRole('tab', { name: 'Request CV', exact: true }).click();
-      await page.locator('#dialog-role-input').fill('Staff Distributed Systems & AI Engineer');
-      await page
-        .locator('#dialog-jd-input')
-        .fill(
-          'Seeking a Senior/Staff Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js TypeScript, PostgreSQL multi-tenancy, Kubernetes, AWS, and Hybrid RAG AI systems.'
+    await page.getByRole('tab', { name: 'Request CV', exact: true }).click();
+    await page.locator('#dialog-role-input').fill('Staff Distributed Systems & AI Engineer');
+    await page
+      .locator('#dialog-jd-input')
+      .fill(
+        'Seeking a Senior/Staff Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js TypeScript, PostgreSQL multi-tenancy, Kubernetes, AWS, and Hybrid RAG AI systems.'
+      );
+    await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
+    await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
+    await waitDomCommit(page);
+
+    const cvScrollPre = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-dialog-scroll="cv"]');
+      const panel = document.querySelector('[data-session-panel]');
+      const rect = scroller?.getBoundingClientRect();
+      return {
+        scrollHeight: scroller?.scrollHeight ?? 0,
+        clientHeight: scroller?.clientHeight ?? 0,
+        x: rect ? rect.left + rect.width * 0.5 : 0,
+        y: rect ? rect.top + 32 : 0,
+        beforeSession: panel?.getAttribute('data-session-panel') ?? '',
+        beforeWindowY: Math.round(window.scrollY)
+      };
+    });
+    if (cvScrollPre.scrollHeight > cvScrollPre.clientHeight + 20) {
+      await page.mouse.move(cvScrollPre.x, cvScrollPre.y);
+      await page.mouse.wheel(0, 220);
+      await waitForWheelScroll(page, '[data-dialog-scroll="cv"]');
+      const cvScrollPost = await page.evaluate(() => {
+        const scroller = document.querySelector('[data-dialog-scroll="cv"]');
+        const panel = document.querySelector('[data-session-panel]');
+        return {
+          scrollTop: scroller?.scrollTop ?? 0,
+          afterSession: panel?.getAttribute('data-session-panel') ?? '',
+          afterWindowY: Math.round(window.scrollY)
+        };
+      });
+      meta.cvWheelScrollTop = Math.round(cvScrollPost.scrollTop);
+      if (cvScrollPost.scrollTop <= 0) {
+        failures.push(`desktop: Request CV wheel did not scroll (scrollTop=${cvScrollPost.scrollTop})`);
+      }
+      if (
+        cvScrollPost.afterSession !== cvScrollPre.beforeSession ||
+        Math.abs(cvScrollPost.afterWindowY - cvScrollPre.beforeWindowY) > 1
+      ) {
+        failures.push(
+          `desktop: Request CV wheel leaked scroll to background (${cvScrollPre.beforeWindowY} -> ${cvScrollPost.afterWindowY})`
         );
-      await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
-      await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
+      }
+    }
+
+    if (shotsDir) {
       await page.evaluate(
         () =>
           new Promise((resolve) => {
-            window.setTimeout(resolve, 600);
+            window.setTimeout(resolve, 450);
           })
       );
       await page.screenshot({
@@ -1173,7 +1411,7 @@ try {
     ...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999))
   );
   console.log(
-    `verify-mobile-ui: PASS (64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs + desktop 16-dock/theme/favicon/chat-reload/16-sled-tour/hotswap/idle/xray = 77 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, idleDraws=${desktopResult.meta.idleDraws}, activeSledZ=${desktopResult.meta.activeSledZ}, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
+    `verify-mobile-ui: PASS (64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs/scroll + desktop 16-dock/corridor/theme/favicon/scrollbar/wheel-scroll/chat-reload/16-sled-tour/hotswap/idle/xray = 82 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, minCorridorGap=${desktopResult.meta.minCorridorGap}px, maxRackRight=${desktopResult.meta.maxRackRight}px, idleDraws=${desktopResult.meta.idleDraws}, activeSledZ=${desktopResult.meta.activeSledZ}, askWheelTop=${desktopResult.meta.askWheelScrollTop}px, cvWheelTop=${desktopResult.meta.cvWheelScrollTop}px, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
   );
 } finally {
   await Promise.all([

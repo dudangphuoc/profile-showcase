@@ -45,6 +45,17 @@ export function RecruiterDialog({
   const [cvNotice, setCvNotice] = useState('');
   const [cvMeta, setCvMeta] = useState<GeneratedCvMeta | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const chatListRef = useRef<HTMLDivElement | null>(null);
+  const shouldScrollToBottomRef = useRef(false);
+
+  useEffect(() => {
+    if (shouldScrollToBottomRef.current && chatListRef.current) {
+      chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
+      if (!asking) {
+        shouldScrollToBottomRef.current = false;
+      }
+    }
+  }, [messages, asking]);
 
   const revokeActivePreviewUrl = () => {
     if (previewUrlRef.current) {
@@ -100,6 +111,7 @@ export function RecruiterDialog({
       { id: userId, role: 'user', text: trimmed },
       { id: assistantId, role: 'assistant', text: '' }
     ];
+    shouldScrollToBottomRef.current = true;
     setMessages(nextWithPending);
     savePersistedChatSession(chatThreadId, nextWithPending);
     setQuestion('');
@@ -236,8 +248,16 @@ export function RecruiterDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/80" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-40 flex max-h-[88dvh] w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-[#27272a] bg-[#09090b] text-[#f4f4f5] shadow-2xl">
-          <div className="flex items-center justify-between gap-2 border-b border-[#27272a] px-4 py-3.5 sm:px-5 sm:py-4">
+        <Dialog.Content
+          data-dialog-content
+          data-lenis-prevent=""
+          data-lenis-prevent-wheel=""
+          data-lenis-prevent-touch=""
+          onWheel={(event) => event.stopPropagation()}
+          onTouchMove={(event) => event.stopPropagation()}
+          className="fixed top-1/2 left-1/2 z-40 flex max-h-[88dvh] w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden overscroll-contain rounded-xl border border-[#27272a] bg-[#09090b] text-[#f4f4f5] shadow-2xl sm:max-h-[86dvh]"
+        >
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#27272a] px-4 py-3.5 sm:px-5 sm:py-4">
             <div className="min-w-0">
               <Dialog.Title className="font-display text-base font-semibold text-[#f4f4f5]">
                 Vu Vo Hoang
@@ -257,9 +277,9 @@ export function RecruiterDialog({
           <Tabs.Root
             value={activeTab}
             onValueChange={(value) => onTabChange(value as DialogTabId)}
-            className="flex min-h-0 flex-1 flex-col"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <Tabs.List className="grid grid-cols-3 gap-1 border-b border-[#27272a] bg-[#111113] px-4 py-2 sm:px-5 sm:py-2.5">
+            <Tabs.List className="grid shrink-0 grid-cols-3 gap-1 border-b border-[#27272a] bg-[#111113] px-4 py-2 sm:px-5 sm:py-2.5">
               {(
                 [
                   { id: 'ask', label: 'Ask' },
@@ -282,8 +302,11 @@ export function RecruiterDialog({
               ))}
             </Tabs.List>
 
-            <Tabs.Content value="ask" className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
+            <Tabs.Content
+              value="ask"
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-4 data-[state=inactive]:hidden sm:p-5"
+            >
+              <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
                 <span className="min-w-0 font-mono-tech text-[10px] tracking-wider text-[#a1a1aa] uppercase">
                   {chatThreadId ? 'Session saved' : 'Assistant'}
                 </span>
@@ -299,7 +322,7 @@ export function RecruiterDialog({
                 </button>
               </div>
 
-              <div className="mb-3 flex flex-wrap gap-1.5">
+              <div className="mb-3 flex shrink-0 flex-wrap gap-1.5">
                 {CONVERSATION_SUGGESTIONS.map((prompt) => (
                   <button
                     key={prompt}
@@ -316,9 +339,20 @@ export function RecruiterDialog({
               </div>
 
               <div
+                ref={chatListRef}
+                tabIndex={0}
                 aria-live="polite"
                 data-chat-messages
-                className="min-h-32 max-h-72 flex-1 space-y-3 overflow-y-auto rounded-lg border border-[#27272a] bg-[#111113] p-3 sm:min-h-48 sm:p-4"
+                data-lenis-prevent=""
+                data-lenis-prevent-wheel=""
+                data-lenis-prevent-touch=""
+                onWheel={() => {
+                  shouldScrollToBottomRef.current = false;
+                }}
+                onTouchStart={() => {
+                  shouldScrollToBottomRef.current = false;
+                }}
+                className="dark-scrollbar min-h-28 flex-1 space-y-3 overflow-y-auto overscroll-contain rounded-lg border border-[#27272a] bg-[#111113] p-3 focus:outline-none sm:min-h-40 sm:max-h-[min(23rem,46dvh)] sm:p-4"
               >
                 {messages.map((message) => (
                   <div
@@ -346,7 +380,7 @@ export function RecruiterDialog({
                 ))}
               </div>
 
-              <form onSubmit={handleAskSubmit} className="mt-3 flex min-w-0 gap-2 sm:mt-4">
+              <form onSubmit={handleAskSubmit} className="mt-3 flex shrink-0 min-w-0 gap-2 sm:mt-4">
                 <label htmlFor="dialog-ask-input" className="sr-only">
                   Ask a question
                 </label>
@@ -370,7 +404,14 @@ export function RecruiterDialog({
               </form>
             </Tabs.Content>
 
-            <Tabs.Content value="cv" className="min-w-0 overflow-y-auto p-4 sm:p-5">
+            <Tabs.Content
+              value="cv"
+              data-dialog-scroll="cv"
+              data-lenis-prevent=""
+              data-lenis-prevent-wheel=""
+              data-lenis-prevent-touch=""
+              className="dark-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 data-[state=inactive]:hidden sm:p-5"
+            >
               <p className="text-xs leading-relaxed text-[#a1a1aa]">
                 Share a role description to generate and download a focused 2-page A4 PDF résumé aligned with matching production systems and architecture.
               </p>
@@ -397,10 +438,13 @@ export function RecruiterDialog({
                   <textarea
                     id="dialog-jd-input"
                     rows={5}
+                    data-lenis-prevent=""
+                    data-lenis-prevent-wheel=""
+                    data-lenis-prevent-touch=""
                     value={jobDescription}
                     onChange={(event) => setJobDescription(event.target.value)}
                     placeholder="Paste the job description or key engineering requirements (minimum 30 characters)..."
-                    className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
+                    className="dark-scrollbar mt-1.5 w-full overscroll-contain rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 
@@ -452,7 +496,14 @@ export function RecruiterDialog({
               </div>
             </Tabs.Content>
 
-            <Tabs.Content value="contact" className="min-w-0 overflow-y-auto p-4 sm:p-5">
+            <Tabs.Content
+              value="contact"
+              data-dialog-scroll="contact"
+              data-lenis-prevent=""
+              data-lenis-prevent-wheel=""
+              data-lenis-prevent-touch=""
+              className="dark-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 data-[state=inactive]:hidden sm:p-5"
+            >
               <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {['graiden.gr@gmail.com', 'profile@hexbox.vn'].map((email) => (
                   <button
@@ -532,10 +583,13 @@ export function RecruiterDialog({
                     required
                     minLength={10}
                     rows={4}
+                    data-lenis-prevent=""
+                    data-lenis-prevent-wheel=""
+                    data-lenis-prevent-touch=""
                     value={contactMessage}
                     onChange={(event) => setContactMessage(event.target.value)}
                     placeholder="Share role scope, engineering stack, or inquiry details..."
-                    className="mt-1.5 w-full rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
+                    className="dark-scrollbar mt-1.5 w-full overscroll-contain rounded-md border border-[#27272a] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#71717a]"
                   />
                 </div>
 

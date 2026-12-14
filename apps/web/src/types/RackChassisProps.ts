@@ -4,6 +4,8 @@ import type { MaterialSet } from './MaterialSet';
 
 export interface RackChassisProps {
   materials: MaterialSet;
+  leftFrameRef: MutableRefObject<THREE.Group | null>;
+  rightFrameRef: MutableRefObject<THREE.Group | null>;
   backplaneRef: MutableRefObject<THREE.Group | null>;
   crownRef: MutableRefObject<THREE.Group | null>;
   plinthRef: MutableRefObject<THREE.Group | null>;

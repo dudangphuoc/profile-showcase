@@ -11,12 +11,16 @@ import {
 
 export function RackChassis42U({
   materials,
+  leftFrameRef,
+  rightFrameRef,
   backplaneRef,
   crownRef,
   plinthRef,
   dockLedRefs
 }: RackChassisProps) {
-  const frameInstRef = useRef<THREE.Group | null>(null);
+  const leftInstRef = useRef<THREE.Group | null>(null);
+  const rightInstRef = useRef<THREE.Group | null>(null);
+  const centerTieInstRef = useRef<THREE.Group | null>(null);
   const backplaneInstRef = useRef<THREE.Group | null>(null);
 
   const geos = useMemo(() => {
@@ -34,6 +38,8 @@ export function RackChassis42U({
 
     const spinePlate = chamferBox(0.54, 3.52, 0.072, 0.009);
     const spineRib = chamferBox(0.034, 3.54, 0.092, 0.005);
+    const opticalBusRail = chamferBox(0.058, 3.52, 0.054, 0.006);
+    const opticalBusTrace = chamferBox(0.02, 3.48, 0.064, 0.003);
     const violetTrace = chamferBox(0.018, 3.46, 0.022, 0.003);
     const dockHousing = chamferBox(0.46, 0.095, 0.062, 0.006);
     const dockGoldBlock = chamferBox(0.24, 0.038, 0.024, 0.003);
@@ -61,12 +67,24 @@ export function RackChassis42U({
       20,
       7
     );
+    const umbilicalTubes = SLED_HOME_Y.map((sy) =>
+      createFiberTubeGeometry(
+        [
+          new THREE.Vector3(0.54, sy + 0.012, 0.028),
+          new THREE.Vector3(0.4, sy + 0.022, 0.076),
+          new THREE.Vector3(0.18, sy, 0.068)
+        ],
+        0.0085,
+        10,
+        5
+      )
+    );
     const crownBridge = createFiberTubeGeometry(
       [
-        new THREE.Vector3(-0.34, 0.06, -0.58),
-        new THREE.Vector3(-0.18, 0.12, -0.32),
-        new THREE.Vector3(0.18, 0.12, -0.32),
-        new THREE.Vector3(0.34, 0.06, -0.58)
+        new THREE.Vector3(-0.52, 0.06, -0.58),
+        new THREE.Vector3(-0.22, 0.12, -0.32),
+        new THREE.Vector3(0.22, 0.12, -0.32),
+        new THREE.Vector3(0.52, 0.06, -0.58)
       ],
       0.016,
       14,
@@ -86,12 +104,15 @@ export function RackChassis42U({
       rearTie,
       spinePlate,
       spineRib,
+      opticalBusRail,
+      opticalBusTrace,
       violetTrace,
       dockHousing,
       dockGoldBlock,
       dockOpticalLed,
       leftTrunk,
       rightTrunk,
+      umbilicalTubes,
       crownBridge
     };
   }, []);
@@ -100,49 +121,57 @@ export function RackChassis42U({
     const dummy = new THREE.Object3D();
     const created: THREE.InstancedMesh[] = [];
 
-    if (frameInstRef.current) {
+    const populateSideFrame = (container: THREE.Group | null, sideSign: -1 | 1) => {
+      if (!container) return;
       const kit = new GeometryKit();
-      for (const px of [-0.67, 0.67]) {
-        for (const pz of [-0.6, 0.6]) {
-          dummy.position.set(px, 0, pz);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          kit.add('post', geos.cornerPost, materials.titaniumBrushed, dummy.matrix);
-        }
+      const postX = sideSign * 0.67;
+      const tickX = sideSign * 0.635;
+      const railX = sideSign * 0.648;
+
+      for (const pz of [-0.6, 0.6]) {
+        dummy.position.set(postX, 0, pz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('post', geos.cornerPost, materials.titaniumBrushed, dummy.matrix);
       }
 
       for (let u = 0; u < 42; u += 1) {
         const uy = 1.7 - (u / 41) * 3.4;
-        for (const px of [-0.635, 0.635]) {
-          dummy.position.set(px, uy, 0.635);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          kit.add('u-tick', geos.postTick, materials.obsidianChassis, dummy.matrix);
-        }
+        dummy.position.set(tickX, uy, 0.635);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('u-tick', geos.postTick, materials.obsidianChassis, dummy.matrix);
       }
 
       for (const sy of SLED_HOME_Y) {
-        for (const px of [-0.648, 0.648]) {
-          dummy.position.set(px, sy - 0.068, 0.0);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          kit.add('rail', geos.sideRail, materials.titaniumBrushed, dummy.matrix);
-        }
+        dummy.position.set(railX, sy - 0.068, 0.0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('rail', geos.sideRail, materials.titaniumBrushed, dummy.matrix);
       }
 
       for (const by of [-1.18, 0.0, 1.18]) {
-        for (const px of [-0.67, 0.67]) {
-          dummy.position.set(px, by, 0.0);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          kit.add('brace', geos.sideBrace, materials.titaniumDark, dummy.matrix);
-        }
+        dummy.position.set(postX, by, 0.0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('brace', geos.sideBrace, materials.titaniumDark, dummy.matrix);
+      }
+
+      created.push(...kit.buildInto(container));
+    };
+
+    populateSideFrame(leftInstRef.current, -1);
+    populateSideFrame(rightInstRef.current, 1);
+
+    if (centerTieInstRef.current) {
+      const kit = new GeometryKit();
+      for (const by of [-1.18, 0.0, 1.18]) {
         dummy.position.set(0, by, -0.6);
+        dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         kit.add('rear-tie', geos.rearTie, materials.titaniumDark, dummy.matrix);
       }
-
-      created.push(...kit.buildInto(frameInstRef.current));
+      created.push(...kit.buildInto(centerTieInstRef.current));
     }
 
     if (backplaneInstRef.current) {
@@ -152,6 +181,17 @@ export function RackChassis42U({
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         kit.add('spine-rib', geos.spineRib, materials.titaniumBrushed, dummy.matrix);
+      }
+
+      for (const ox of [-0.54, 0.54]) {
+        dummy.position.set(ox, 0, 0.01);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        kit.add('optical-rail', geos.opticalBusRail, materials.obsidianPanel, dummy.matrix);
+
+        dummy.position.set(ox, 0, 0.014);
+        dummy.updateMatrix();
+        kit.add('optical-trace', geos.opticalBusTrace, materials.violetActive, dummy.matrix);
       }
 
       for (const vx of [-0.15, 0.15]) {
@@ -197,12 +237,15 @@ export function RackChassis42U({
       geos.rearTie.dispose();
       geos.spinePlate.dispose();
       geos.spineRib.dispose();
+      geos.opticalBusRail.dispose();
+      geos.opticalBusTrace.dispose();
       geos.violetTrace.dispose();
       geos.dockHousing.dispose();
       geos.dockGoldBlock.dispose();
       geos.dockOpticalLed.dispose();
       geos.leftTrunk.dispose();
       geos.rightTrunk.dispose();
+      geos.umbilicalTubes.forEach((tube) => tube.dispose());
       geos.crownBridge.dispose();
     };
   }, [geos]);
@@ -226,12 +269,21 @@ export function RackChassis42U({
         <mesh geometry={geos.footPad} material={materials.titaniumDark} position={[0.62, -0.055, 0.58]} />
       </group>
 
-      <group ref={frameInstRef} />
+      <group ref={leftFrameRef}>
+        <group ref={leftInstRef} />
+      </group>
+      <group ref={rightFrameRef}>
+        <group ref={rightInstRef} />
+      </group>
+      <group ref={centerTieInstRef} />
 
       <group ref={backplaneRef} position={[0, 0, -0.62]}>
         <mesh geometry={geos.spinePlate} material={materials.obsidianChassis} />
         <mesh geometry={geos.leftTrunk} material={materials.cableSlate} />
         <mesh geometry={geos.rightTrunk} material={materials.cableSlate} />
+        {geos.umbilicalTubes.map((tubeGeo, idx) => (
+          <mesh key={idx} geometry={tubeGeo} material={materials.violetActive} />
+        ))}
         <group ref={backplaneInstRef} />
         {SLED_HOME_Y.map((sy, idx) => (
           <mesh

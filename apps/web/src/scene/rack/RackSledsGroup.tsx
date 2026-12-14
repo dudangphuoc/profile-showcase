@@ -7,6 +7,7 @@ import { createFiberTubeGeometry, SLED_HOME_Y } from '../core/rackGeometry';
 export function RackSledsGroup({
   materials,
   sledRefs,
+  sledCoverRefs,
   sledLedRefs,
   sledFiberRefs
 }: RackSledsProps) {
@@ -16,7 +17,9 @@ export function RackSledsGroup({
 
   const geos = useMemo(() => {
     const baseTray = chamferBox(1.22, 0.016, 1.12, 0.004);
-    const sideWall = chamferBox(0.018, 0.142, 1.1, 0.004);
+    const sideWallFront = chamferBox(0.018, 0.142, 0.82, 0.004);
+    const sideVentRail = chamferBox(0.018, 0.022, 0.28, 0.003);
+    const sideVentPost = chamferBox(0.018, 0.142, 0.024, 0.003);
     const rearWall = chamferBox(1.2, 0.142, 0.018, 0.004);
     const frontBezel = chamferBox(1.22, 0.156, 0.028, 0.005);
     const topShroudFront = chamferBox(1.22, 0.014, 0.24, 0.003);
@@ -74,7 +77,9 @@ export function RackSledsGroup({
 
     return {
       baseTray,
-      sideWall,
+      sideWallFront,
+      sideVentRail,
+      sideVentPost,
       rearWall,
       frontBezel,
       topShroudFront,
@@ -129,6 +134,17 @@ export function RackSledsGroup({
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         kit.add('rail-runner', geos.railRunner, materials.titaniumBrushed, dummy.matrix);
+
+        for (const vy of [-0.06, 0.06]) {
+          dummy.position.set(sx * 0.992, vy, -0.41);
+          dummy.updateMatrix();
+          kit.add('vent-rail', geos.sideVentRail, materials.titaniumDark, dummy.matrix);
+        }
+        for (const vz of [-0.34, -0.44, -0.53]) {
+          dummy.position.set(sx * 0.992, 0, vz);
+          dummy.updateMatrix();
+          kit.add('vent-post', geos.sideVentPost, materials.titaniumDark, dummy.matrix);
+        }
       }
 
       for (const hx of [-0.575, 0.575]) {
@@ -450,13 +466,19 @@ export function RackSledsGroup({
           position={[0, homeY, 0]}
         >
           <mesh geometry={geos.baseTray} material={materials.obsidianChassis} position={[0, -0.072, 0]} />
-          <mesh geometry={geos.sideWall} material={materials.obsidianCover} position={[-0.6, 0, 0]} />
-          <mesh geometry={geos.sideWall} material={materials.obsidianCover} position={[0.6, 0, 0]} />
+          <mesh geometry={geos.sideWallFront} material={materials.obsidianCover} position={[-0.6, 0, 0.14]} />
+          <mesh geometry={geos.sideWallFront} material={materials.obsidianCover} position={[0.6, 0, 0.14]} />
           <mesh geometry={geos.rearWall} material={materials.obsidianChassis} position={[0, 0, -0.55]} />
           <mesh geometry={geos.frontBezel} material={materials.obsidianChassis} position={[0, 0, 0.56]} />
-          <mesh geometry={geos.topShroudFront} material={materials.obsidianCover} position={[0, 0.072, 0.43]} />
-          <mesh geometry={geos.topShroudRear} material={materials.obsidianCover} position={[0, 0.072, -0.27]} />
-          <mesh geometry={geos.topWindowGlass} material={materials.glassTint} position={[0, 0.074, 0.14]} />
+          <group
+            ref={(el) => {
+              sledCoverRefs.current[idx] = el;
+            }}
+          >
+            <mesh geometry={geos.topShroudFront} material={materials.obsidianCover} position={[0, 0.072, 0.43]} />
+            <mesh geometry={geos.topShroudRear} material={materials.obsidianCover} position={[0, 0.072, -0.27]} />
+            <mesh geometry={geos.topWindowGlass} material={materials.glassTint} position={[0, 0.074, 0.14]} />
+          </group>
           <mesh geometry={geos.pcbPlane} material={materials.pcbBoard} position={[0, -0.056, -0.01]} />
 
           <mesh

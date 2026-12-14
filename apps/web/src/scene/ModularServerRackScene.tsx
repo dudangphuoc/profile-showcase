@@ -17,22 +17,22 @@ import { RackChassis42U } from './rack/RackChassis42U';
 import { RackSledsGroup } from './rack/RackSledsGroup';
 
 const CAMERA_WAYPOINTS: Array<[number, number, number]> = [
-  [3.65, 0.45, 7.6],
-  [2.78, 1.72, 2.95],
-  [2.52, 1.5, 2.78],
-  [3.05, 1.28, 2.08],
-  [2.56, 1.05, 3.05],
-  [2.9, 0.82, 2.68],
-  [3.12, 0.6, 1.98],
-  [2.48, 0.38, 3.02],
-  [2.78, 0.16, 2.72],
-  [3.08, -0.06, 2.04],
-  [2.52, -0.28, 3.06],
-  [2.86, -0.5, 2.65],
-  [3.08, -0.72, 2.02],
-  [2.52, -0.94, 2.98],
-  [2.96, -1.14, 2.24],
-  [-3.45, 0.32, 7.55]
+  [3.95, 0.48, 7.95],
+  [3.42, 1.72, 4.78],
+  [4.12, 1.48, 3.96],
+  [3.28, 1.28, 4.86],
+  [4.16, 1.04, 3.92],
+  [3.32, 0.82, 4.84],
+  [4.14, 0.6, 3.95],
+  [3.26, 0.38, 4.88],
+  [4.12, 0.16, 3.96],
+  [3.3, -0.06, 4.84],
+  [4.16, -0.28, 3.92],
+  [3.28, -0.5, 4.86],
+  [4.14, -0.72, 3.94],
+  [3.32, -0.94, 4.82],
+  [4.08, -1.14, 4.02],
+  [-3.85, 0.36, 7.9]
 ];
 
 const LOOK_TARGETS: Array<[number, number, number]> = [
@@ -65,8 +65,8 @@ const OVERVIEW_ANCHOR_POSITIONS: Array<[number, number, number]> = [
 ];
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
-const EXPLODED_DESKTOP_CAM = new THREE.Vector3(4.55, 0.62, 8.75);
-const EXPLODED_DESKTOP_LOOK = new THREE.Vector3(0, 0, -0.05);
+const EXPLODED_DESKTOP_CAM = new THREE.Vector3(4.95, 0.68, 9.85);
+const EXPLODED_DESKTOP_LOOK = new THREE.Vector3(0.05, 0, -0.08);
 
 function mapProgressToSplineT(progress: number): number {
   const count = SESSION_PROGRESS_STOPS.length;
@@ -96,10 +96,15 @@ function ServerRackRig({
 }) {
   const { gl, scene, camera, size, invalidate } = useThree();
   const rootGroupRef = useRef<THREE.Group | null>(null);
+  const leftFrameRef = useRef<THREE.Group | null>(null);
+  const rightFrameRef = useRef<THREE.Group | null>(null);
   const backplaneRef = useRef<THREE.Group | null>(null);
   const crownRef = useRef<THREE.Group | null>(null);
   const plinthRef = useRef<THREE.Group | null>(null);
   const sledRefs = useRef<Array<THREE.Group | null>>(Array.from({ length: SLED_COUNT }, () => null));
+  const sledCoverRefs = useRef<Array<THREE.Group | null>>(
+    Array.from({ length: SLED_COUNT }, () => null)
+  );
   const sledLedRefs = useRef<Array<THREE.Mesh | null>>(Array.from({ length: SLED_COUNT }, () => null));
   const sledFiberRefs = useRef<Array<THREE.Mesh | null>>(Array.from({ length: SLED_COUNT }, () => null));
   const dockLedRefs = useRef<Array<THREE.Mesh | null>>(Array.from({ length: SLED_COUNT }, () => null));
@@ -108,7 +113,7 @@ function ServerRackRig({
   const smoothedProgressRef = useRef(0);
   const smoothedExplodeRef = useRef(0);
   const smoothedLookRef = useRef(new THREE.Vector3(0, 0, 0));
-  const desiredCamRef = useRef(new THREE.Vector3(3.65, 0.45, 7.6));
+  const desiredCamRef = useRef(new THREE.Vector3(3.95, 0.48, 7.95));
   const desiredLookRef = useRef(new THREE.Vector3(0, 0, 0));
   const projVecRef = useRef(new THREE.Vector3());
   const dirVecRef = useRef(new THREE.Vector3());
@@ -250,12 +255,13 @@ function ServerRackRig({
       const sled = sledRefs.current[i];
       if (!sled) continue;
       const homeY = SLED_HOME_Y[i] ?? 0;
-      const explodeY = (7.5 - i) * 0.052 * explode;
+      const explodeY = (7.5 - i) * 0.066 * explode;
       const targetY = homeY + explodeY;
 
       let targetZ = 0;
       if (explode > 0.01) {
-        targetZ = (i % 2 === 0 ? 0.52 : 0.16) * explode;
+        const waveZ = 0.22 + (i % 2 === 0 ? 0.5 : 0.14) + ((i % 4) * 0.05);
+        targetZ = Math.min(0.72, waveZ) * explode;
       } else if (i === sessionIndex) {
         targetZ = sessionIndex === 0 || sessionIndex === 15 ? 0.24 : 0.52;
       } else if (sessionIndex === 0 && (i === 5 || i === 11)) {
@@ -264,22 +270,34 @@ function ServerRackRig({
 
       sled.position.y = trackLerp(sled.position.y, targetY, alpha);
       sled.position.z = trackLerp(sled.position.z, targetZ, alpha);
+
+      const cover = sledCoverRefs.current[i];
+      if (cover) {
+        cover.position.y = trackLerp(cover.position.y, 0.068 * explode, alpha);
+      }
     }
 
+    if (leftFrameRef.current) {
+      leftFrameRef.current.position.x = trackLerp(leftFrameRef.current.position.x, -0.24 * explode, alpha);
+    }
+    if (rightFrameRef.current) {
+      rightFrameRef.current.position.x = trackLerp(rightFrameRef.current.position.x, 0.24 * explode, alpha);
+    }
     if (backplaneRef.current) {
       backplaneRef.current.position.z = trackLerp(
         backplaneRef.current.position.z,
-        -0.62 - 0.44 * explode,
+        -0.62 - 0.6 * explode,
         alpha
       );
+      backplaneRef.current.position.x = trackLerp(backplaneRef.current.position.x, 0.18 * explode, alpha);
     }
     if (crownRef.current) {
-      crownRef.current.position.y = trackLerp(crownRef.current.position.y, 1.855 + 0.42 * explode, alpha);
+      crownRef.current.position.y = trackLerp(crownRef.current.position.y, 1.855 + 0.48 * explode, alpha);
     }
     if (plinthRef.current) {
       plinthRef.current.position.y = trackLerp(
         plinthRef.current.position.y,
-        -1.855 - 0.42 * explode,
+        -1.855 - 0.48 * explode,
         alpha
       );
     }
@@ -411,7 +429,7 @@ function ServerRackRig({
         hasViewOffsetRef.current = true;
       }
     } else if (camera instanceof THREE.PerspectiveCamera) {
-      const desktopOffsetX = -Math.round(size.width * 0.22);
+      const desktopOffsetX = -Math.round(size.width * 0.195);
       smoothedViewOffsetXRef.current = desktopOffsetX;
       smoothedViewOffsetYRef.current = 0;
 
@@ -467,12 +485,16 @@ function ServerRackRig({
       el.dataset.drawCount = String(drawCountRef.current);
     }
 
-    if (isMobile) {
-      let minX = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
+    if (rootGroupRef.current) {
+      stageBoxRef.current.setFromObject(rootGroupRef.current);
+    }
 
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    if (!stageBoxRef.current.isEmpty()) {
       const boxMin = stageBoxRef.current.min;
       const boxMax = stageBoxRef.current.max;
       for (const wx of [boxMin.x, boxMax.x]) {
@@ -488,20 +510,26 @@ function ServerRackRig({
           }
         }
       }
+    }
 
-      const bounds = {
-        minX: Math.round(minX),
-        maxX: Math.round(maxX),
-        minY: Math.round(minY),
-        maxY: Math.round(maxY)
-      };
-      spatialStore.mobileBoundsPx = bounds;
+    const screenBounds = {
+      minX: Number.isFinite(minX) ? Math.round(minX) : 0,
+      maxX: Number.isFinite(maxX) ? Math.round(maxX) : 0,
+      minY: Number.isFinite(minY) ? Math.round(minY) : 0,
+      maxY: Number.isFinite(maxY) ? Math.round(maxY) : 0
+    };
 
+    if (el) {
+      el.dataset.rackScreenBounds = JSON.stringify(screenBounds);
+    }
+
+    if (isMobile) {
+      spatialStore.mobileBoundsPx = screenBounds;
       if (el) {
-        el.dataset.stageMinX = String(bounds.minX);
-        el.dataset.stageMaxX = String(bounds.maxX);
-        el.dataset.stageMinY = String(bounds.minY);
-        el.dataset.stageMaxY = String(bounds.maxY);
+        el.dataset.stageMinX = String(screenBounds.minX);
+        el.dataset.stageMaxX = String(screenBounds.maxX);
+        el.dataset.stageMinY = String(screenBounds.minY);
+        el.dataset.stageMaxY = String(screenBounds.maxY);
         el.dataset.viewOffsetY = String(Math.round(smoothedViewOffsetYRef.current));
       }
     } else if (spatialStore.mobileBoundsPx !== null) {
@@ -529,9 +557,9 @@ function ServerRackRig({
           ay = anchor[1];
           az = anchor[2];
         } else if (idx > 0) {
-          ax = 0.24;
+          ax = 0.54 + 0.18 * explode;
           ay = activeSledY;
-          az = -0.58 - 0.44 * explode;
+          az = -0.6 - 0.6 * explode;
         }
 
         const [sx, sy] = projectToScreen(ax, ay, az);
@@ -568,6 +596,8 @@ function ServerRackRig({
       <group ref={rootGroupRef}>
         <RackChassis42U
           materials={materials}
+          leftFrameRef={leftFrameRef}
+          rightFrameRef={rightFrameRef}
           backplaneRef={backplaneRef}
           crownRef={crownRef}
           plinthRef={plinthRef}
@@ -576,6 +606,7 @@ function ServerRackRig({
         <RackSledsGroup
           materials={materials}
           sledRefs={sledRefs}
+          sledCoverRefs={sledCoverRefs}
           sledLedRefs={sledLedRefs}
           sledFiberRefs={sledFiberRefs}
         />
@@ -654,7 +685,7 @@ export function ModularServerRackScene({ isDocumentVisible }: StackSceneProps) {
         dpr={isWebDriver && !forceAa ? ciDpr : 1}
         shadows={false}
         frameloop={isDocumentVisible ? 'demand' : 'never'}
-        camera={{ fov: 34, position: [3.65, 0.45, 7.6], near: 0.1, far: 64 }}
+        camera={{ fov: 34, position: [3.95, 0.48, 7.95], near: 0.1, far: 64 }}
         gl={{
           alpha: true,
           antialias: !isWebDriver || forceAa,
