@@ -59,9 +59,45 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     envMapIntensity: 0.78
   });
 
+  const graphiteFrame = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#1E2028'),
+    metalness: 0.74,
+    roughness: 0.42,
+    envMap: envTexture,
+    envMapIntensity: 0.95
+  });
+
+  const graphitePanel = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#2A2D37'),
+    metalness: 0.66,
+    roughness: 0.36,
+    envMap: envTexture,
+    envMapIntensity: 0.98
+  });
+
+  const glassSlate = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#DCE2EC'),
+    metalness: 0.28,
+    roughness: 0.14,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+    envMap: envTexture,
+    envMapIntensity: 1.1
+  });
+
+  const violetPin = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#8B5CF6'),
+    emissive: new THREE.Color('#A78BFA'),
+    emissiveIntensity: 1.35,
+    metalness: 0.2,
+    roughness: 0.28
+  });
+
   const goldOuterShell = goldPolished.clone();
   const goldRibShell = goldSatin.clone();
   const silverOuterShell = silverBrushed.clone();
+  const factoryOuterShell = graphiteFrame.clone();
 
   const allMaterials: THREE.Material[] = [
     goldPolished,
@@ -70,9 +106,14 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     silverBrushed,
     silverDark,
     cableSlate,
+    graphiteFrame,
+    graphitePanel,
+    glassSlate,
+    violetPin,
     goldOuterShell,
     goldRibShell,
-    silverOuterShell
+    silverOuterShell,
+    factoryOuterShell
   ];
 
   const allTextures: THREE.Texture[] = [brushed.roughnessMap, brushed.bumpMap];
@@ -84,9 +125,14 @@ export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
     silverBrushed,
     silverDark,
     cableSlate,
+    graphiteFrame,
+    graphitePanel,
+    glassSlate,
+    violetPin,
     goldOuterShell,
     goldRibShell,
     silverOuterShell,
+    factoryOuterShell,
     dispose: () => {
       allMaterials.forEach((m) => m.dispose());
       allTextures.forEach((t) => t.dispose());

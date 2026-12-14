@@ -7,7 +7,7 @@ import { RecruiterDialog } from './components/RecruiterDialog';
 import { SceneErrorBoundary } from './components/SceneErrorBoundary';
 import { SESSIONS } from './data/showcaseData';
 import { cn } from './lib/cn';
-import { QuantumChandelierScene } from './scene/QuantumChandelierScene';
+import { QuantumFactoryScene } from './scene/QuantumFactoryScene';
 import {
   resolveSessionFromProgress,
   scrollToSession,
@@ -212,14 +212,14 @@ export function App() {
   const lastSessionIndex = SESSIONS.length - 1;
 
   return (
-    <div className="relative min-h-[1760vh] w-full bg-[#09090b] text-[#f4f4f5]">
+    <div className="relative min-h-[2160vh] w-full bg-[#09090b] text-[#f4f4f5]">
       <div aria-hidden="true" className="hexbox-backdrop pointer-events-none fixed inset-0 z-0">
         <div className="dot-grid h-full w-full" />
       </div>
 
       {webglSupported && (
         <SceneErrorBoundary fallback={null}>
-          <QuantumChandelierScene isDocumentVisible={isDocumentVisible} />
+          <QuantumFactoryScene isDocumentVisible={isDocumentVisible} />
         </SceneErrorBoundary>
       )}
 
@@ -406,7 +406,7 @@ export function App() {
                   onClick={() => scrollToSession(1)}
                   className="inline-flex items-center gap-1.5 rounded-md bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white md:gap-2 md:px-4 md:py-2.5 md:text-sm"
                 >
-                  Explore Layers
+                  Start Factory Tour
                   <ArrowRight className="h-3.5 w-3.5 md:h-4 md:w-4" aria-hidden="true" />
                 </button>
                 <button
@@ -418,7 +418,7 @@ export function App() {
                 </button>
                 <span className="hidden items-center gap-1.5 pl-1 font-mono-tech text-[11px] text-[#a1a1aa] lg:inline-flex">
                   <ArrowDown className="h-3.5 w-3.5 text-[#a78bfa]" aria-hidden="true" />
-                  Scroll across 16 architecture layers
+                  Scroll to tour all 16 factory zones
                 </span>
               </div>
             )}
@@ -497,13 +497,13 @@ export function App() {
         )}
       </div>
 
-      <main aria-label="16 profile architecture scroll anchors" className="pointer-events-none relative z-0">
+      <main aria-label="16 quantum factory tour scroll anchors" className="pointer-events-none relative z-0">
         {SESSIONS.map((session) => (
           <section
             key={session.code}
-            id={`layer-${session.code}`}
+            id={`zone-${session.code}`}
             aria-label={session.title}
-            className="h-[110vh] w-full"
+            className="h-[135vh] w-full"
           />
         ))}
       </main>

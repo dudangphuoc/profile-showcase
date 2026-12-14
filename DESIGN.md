@@ -1,12 +1,13 @@
-# DESIGN.md — Profile Showcase (`16-Layer Quantum Dilution Chandelier`)
+# DESIGN.md — Profile Showcase (`16-Zone 3D Quantum Factory Tour`)
 
-Đặc tả thiết kế cho `profile.hexbox.vn`, đồng bộ hệ màu `hexbox.vn` (`#09090b`, lưới chấm `.dot-grid`, vầng sáng tím `#8b5cf6` / `#a78bfa`), mô hình 3D đèn chùm lượng tử 16 lớp (`01`–`16`) dựng trên canvas WebGL trong suốt (`alpha: true`, `frameloop="demand"`, 0% tải GPU khi đứng yên).
+Đặc tả thiết kế cho `profile.hexbox.vn`, đồng bộ hệ màu `hexbox.vn` (`#09090b`, lưới chấm `.dot-grid`, vầng sáng tím `#8b5cf6` / `#a78bfa`), biến máy tính lượng tử 16 lớp thành **Nhà máy Lượng tử 3D gồm 16 khu vực (`01`–`16`)** với khung cầu trục, sàn công tác nhiều tầng và 4 phân khu vệ tinh dựng trên canvas WebGL trong suốt (`alpha: true`, `frameloop="demand"`, 0% tải GPU khi đứng yên).
 
-## 1. Kiến trúc trải nghiệm (`16-Layer Scroll Choreography`)
+## 1. Kiến trúc tham quan theo cuộn (`16-Zone Guided Camera Tour`)
 
-- Tài liệu cuộn liên tục `min-h-[1760vh]` (`Lenis` on-demand RAF) dẫn camera telephoto (`fov: 32` desktop / `38` di động) qua **16 lớp vật lý (`01`–`16`)** gắn chặt với hồ sơ kỹ thuật thật của Vũ Võ Hoàng (`System Overview` đến `Career & Contact`).
-- Mốc `01` trình diễn toàn khối 16 lớp; mốc `02`–`16` tạo tách trục dọc (`axial split`) trên và dưới lớp đang chọn, nối đường dẫn kỹ thuật SVG (`LeaderLineOverlay`) tới tọa độ 3D thật của lớp đó.
-- `EXPLODE` tách đều cả 16 lớp theo trục dọc; `X-RAY` chuyển vỏ ngoài và gân cong sang độ mờ `22%` để lộ cuộn lò xo vàng, khối RF bạc và bó cáp đồng trục xám bên trong.
+- Tài liệu cuộn liên tục `min-h-[2160vh]` (`16 × 135vh`, `Lenis` on-demand RAF) dẫn camera dọc đường cong `CatmullRomCurve3` qua **16 khu vực nhà máy (`01`–`16`)** gắn chặt với hồ sơ kỹ thuật thật của Vũ Võ Hoàng (`Factory Overview` đến `Career & Contact`).
+- Mốc `01` và `16` mở toàn cảnh nhà máy 16 khu vực; mốc `02`–`15` đưa camera tiến vào từng phân khu sản xuất kết nối với lõi lượng tử trung tâm, bật đèn điểm nhấn tím cục bộ và nối đường dẫn kỹ thuật SVG (`LeaderLineOverlay`) tới tọa độ 3D thật của khu vực.
+- Trên di động (`< 768px`), vùng vẽ WebGL dùng `PerspectiveCamera.setViewOffset`, `THREE.Box3` từng khu vực và cắt khung scissor (`gl.setScissorTest(true)`) trong khoảng giữa thanh đỉnh và thẻ đáy để cận cảnh luôn sắc nét và không chạm giao diện.
+- `EXPLODE` tách đều lõi trung tâm và đẩy 4 phân khu vệ tinh giãn hướng tâm; `X-RAY` chuyển cột cầu trục, đĩa ngoài và vỏ tủ rack sang độ mờ `22%`.
 - Thanh điều khiển dưới đáy (`ControlDock`) hiển thị đủ 16 nút `01`–`16` từ `1024px` trở lên và chuyển sang mũi tên `< >` gọn trên di động/tablet.
 
 ## 2. Hệ màu `hexbox.vn`
