@@ -686,7 +686,17 @@ if (saveShotsDir) {
   mkdirSync(saveShotsDir, { recursive: true });
 }
 
-async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, prefix) {
+async function verifyMobileViewport(
+  browser,
+  vp,
+  targetUrl,
+  isLive,
+  shotsDir,
+  prefix,
+  startIdx = 0,
+  endIdx = SESSION_STOPS.length,
+  runExtras = true
+) {
   const failures = [];
   const rows = [];
 
@@ -708,7 +718,7 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
     await page.goto(targetUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
     await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
 
-    for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
+    for (let idx = startIdx; idx < endIdx; idx += 1) {
       const code = String(idx + 1).padStart(2, '0');
       const stop = SESSION_STOPS[idx];
       await page.evaluate((p) => {
@@ -799,7 +809,7 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
         stageMaxY: expAudit.stageMaxY
       });
 
-      if (idx === SESSION_STOPS.length - 1) {
+      if (idx === endIdx - 1) {
         await page.evaluate(() => {
           const btn = document.querySelector('[data-session-panel] button[aria-expanded]');
           if (btn instanceof HTMLElement) btn.click();
@@ -808,87 +818,89 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       }
     }
 
-    await page.evaluate(() => {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    });
-    await waitForStageSettle(page, '01', false);
-    await page.getByRole('button', { name: 'EXPLODE' }).click();
-    await waitDomCommit(page);
-    await waitForStageSettle(page, '01', false);
-    const explodeLabel = `${vp.width}x${vp.height} EXPLODE Peek`;
-    const explodeAudit = await auditDomAndPixels(page, explodeLabel, true);
-    failures.push(...explodeAudit.failures);
-    rows.push({
-      vp: `${vp.width}x${vp.height}`,
-      layer: 'EXPLODE',
-      state: 'Peek',
-      headerBottom: explodeAudit.headerBottom,
-      sheetTop: explodeAudit.sheetTop,
-      objTopY: explodeAudit.objTopY,
-      gapHdr: explodeAudit.gapHdr,
-      objBottomY: explodeAudit.objBottomY,
-      gapSheet: explodeAudit.gapSheet,
-      stageMinY: explodeAudit.stageMinY,
-      stageMaxY: explodeAudit.stageMaxY
-    });
-    if (shotsDir && vp.width === 390) {
-      await page.screenshot({
-        animations: 'disabled',
-        path: path.join(shotsDir, `${prefix}-390x664-explode-peek.png`)
+    if (runExtras) {
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
       });
-    }
-    await page.getByRole('button', { name: 'EXPLODE' }).click();
-    await waitDomCommit(page);
-
-    await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
-    await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
-    for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
-      await page.getByRole('tab', { name: tabName, exact: true }).click();
+      await waitForStageSettle(page, '01', false);
+      await page.getByRole('button', { name: 'EXPLODE' }).click();
       await waitDomCommit(page);
-      const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
-      failures.push(...tabAudit.failures);
-      if (tabName === 'Request CV' && vp.width === 390) {
-        await page.locator('#dialog-role-input').fill('Senior Backend Engineer');
-        await page
-          .locator('#dialog-jd-input')
-          .fill(
-            'Seeking a Senior Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js, PostgreSQL multi-tenancy, Kubernetes, and Hybrid RAG.'
-          );
-        await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
-        await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
+      await waitForStageSettle(page, '01', false);
+      const explodeLabel = `${vp.width}x${vp.height} EXPLODE Peek`;
+      const explodeAudit = await auditDomAndPixels(page, explodeLabel, true);
+      failures.push(...explodeAudit.failures);
+      rows.push({
+        vp: `${vp.width}x${vp.height}`,
+        layer: 'EXPLODE',
+        state: 'Peek',
+        headerBottom: explodeAudit.headerBottom,
+        sheetTop: explodeAudit.sheetTop,
+        objTopY: explodeAudit.objTopY,
+        gapHdr: explodeAudit.gapHdr,
+        objBottomY: explodeAudit.objBottomY,
+        gapSheet: explodeAudit.gapSheet,
+        stageMinY: explodeAudit.stageMinY,
+        stageMaxY: explodeAudit.stageMaxY
+      });
+      if (shotsDir && vp.width === 390) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(shotsDir, `${prefix}-390x664-explode-peek.png`)
+        });
+      }
+      await page.getByRole('button', { name: 'EXPLODE' }).click();
+      await waitDomCommit(page);
+
+      await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
+      await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
+      for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
+        await page.getByRole('tab', { name: tabName, exact: true }).click();
         await waitDomCommit(page);
-        const cvMobileRes = await wheelPanelToBottom(
-          page,
-          '[data-dialog-scroll="cv"]',
-          '#dialog-jd-input',
-          `${vp.width}x${vp.height} Dialog:Request CV`
-        );
-        failures.push(...cvMobileRes.failures);
-        if (shotsDir) {
-          await page.evaluate(
-            () =>
-              new Promise((resolve) => {
-                window.setTimeout(resolve, 450);
-              })
+        const tabAudit = await auditDomAndPixels(page, `${vp.width}x${vp.height} Dialog:${tabName}`, false);
+        failures.push(...tabAudit.failures);
+        if (tabName === 'Request CV' && vp.width === 390) {
+          await page.locator('#dialog-role-input').fill('Senior Backend Engineer');
+          await page
+            .locator('#dialog-jd-input')
+            .fill(
+              'Seeking a Senior Distributed Systems Engineer experienced in .NET, Golang gRPC, Node.js, PostgreSQL multi-tenancy, Kubernetes, and Hybrid RAG.'
+            );
+          await page.getByRole('button', { name: /Generate & Download A4 PDF/i }).click();
+          await page.locator('iframe[title="A4 CV PDF Preview"]').waitFor({ timeout: 15000 });
+          await waitDomCommit(page);
+          const cvMobileRes = await wheelPanelToBottom(
+            page,
+            '[data-dialog-scroll="cv"]',
+            '#dialog-jd-input',
+            `${vp.width}x${vp.height} Dialog:Request CV`
           );
-          await page.screenshot({
-            animations: 'disabled',
-            path: path.join(shotsDir, `${prefix}-390x664-cv-scrolled-bottom.png`)
-          });
+          failures.push(...cvMobileRes.failures);
+          if (shotsDir) {
+            await page.evaluate(
+              () =>
+                new Promise((resolve) => {
+                  window.setTimeout(resolve, 450);
+                })
+            );
+            await page.screenshot({
+              animations: 'disabled',
+              path: path.join(shotsDir, `${prefix}-390x664-cv-scrolled-bottom.png`)
+            });
+          }
+        }
+        if (tabName === 'Direct Contact') {
+          const contactRes = await wheelPanelToBottom(
+            page,
+            '[data-dialog-scroll="contact"]',
+            '#dialog-contact-message',
+            `${vp.width}x${vp.height} Dialog:Direct Contact`
+          );
+          failures.push(...contactRes.failures);
         }
       }
-      if (tabName === 'Direct Contact') {
-        const contactRes = await wheelPanelToBottom(
-          page,
-          '[data-dialog-scroll="contact"]',
-          '#dialog-contact-message',
-          `${vp.width}x${vp.height} Dialog:Direct Contact`
-        );
-        failures.push(...contactRes.failures);
-      }
+      await page.getByRole('button', { name: 'Close dialog' }).click();
+      await waitDomCommit(page);
     }
-    await page.getByRole('button', { name: 'Close dialog' }).click();
-    await waitDomCommit(page);
   } finally {
     await context.close();
   }
@@ -965,17 +977,25 @@ async function verifyDesktopRetinaDpr(browser, targetUrl, isLive) {
   return { failures, canvasRes };
 }
 
-async function verifyDesktopTour(browser, targetUrl, isLive, shotsDir, prefix) {
+async function verifyDesktopTourRange(
+  browser,
+  targetUrl,
+  isLive,
+  shotsDir,
+  prefix,
+  startIdx = 0,
+  endIdx = SESSION_STOPS.length,
+  runExplodeXray = true,
+  runIdle = true
+) {
   const failures = [];
-  const meta = {
-    totalCameraTravel: 0,
-    distinctWaypoints: 0,
-    activeSledZ: 0,
-    idleDraws: -1,
-    minCorridorGap: 999,
-    maxRackRight: 0,
-    xrayDiffPct: 0
-  };
+  const camPoints = [];
+  const distinctKeys = new Set();
+  let minActiveSledZ = Number.POSITIVE_INFINITY;
+  let minCorridorGap = Number.POSITIVE_INFINITY;
+  let maxRackRight = 0;
+  let idleDraws = -1;
+  let xrayDiffPct = 0;
 
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -1017,13 +1037,7 @@ async function verifyDesktopTour(browser, targetUrl, isLive, shotsDir, prefix) {
       [15, 's16-rack-synthesis']
     ]);
 
-    const camPoints = [];
-    const distinctKeys = new Set();
-    let minActiveSledZ = Number.POSITIVE_INFINITY;
-    let minCorridorGap = Number.POSITIVE_INFINITY;
-    let maxRackRight = 0;
-
-    for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
+    for (let idx = startIdx; idx < endIdx; idx += 1) {
       const code = String(idx + 1).padStart(2, '0');
       const stop = SESSION_STOPS[idx];
       await page.evaluate((p) => {
@@ -1103,142 +1117,124 @@ async function verifyDesktopTour(browser, targetUrl, isLive, shotsDir, prefix) {
       }
     }
 
-    meta.activeSledZ = Number.isFinite(minActiveSledZ) ? Number(minActiveSledZ.toFixed(3)) : 0;
-
-    await waitDomCommit(page);
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise((resolve) => window.setTimeout(resolve, 150));
-    });
-    const drawBefore = await page.evaluate(() => {
-      const stage = document.querySelector('[data-stage-canvas]');
-      return Number(stage?.dataset.drawCount ?? '0');
-    });
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          window.setTimeout(resolve, 450);
-        })
-    );
-    const drawAfter = await page.evaluate(() => {
-      const stage = document.querySelector('[data-stage-canvas]');
-      return Number(stage?.dataset.drawCount ?? '0');
-    });
-    meta.idleDraws = drawAfter - drawBefore;
-    if (meta.idleDraws !== 0) {
-      failures.push(`desktop: frameloop="demand" drew ${meta.idleDraws} idle frames while static`);
-    }
-
-    let totalTravel = 0;
-    for (let i = 1; i < camPoints.length; i += 1) {
-      const a = camPoints[i - 1];
-      const b = camPoints[i];
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const dz = b[2] - a[2];
-      totalTravel += Math.hypot(dx, dy, dz);
-    }
-    meta.totalCameraTravel = Number(totalTravel.toFixed(2));
-    meta.distinctWaypoints = distinctKeys.size;
-    if (meta.totalCameraTravel < 20) {
-      failures.push(`desktop: guided camera tour travel (${meta.totalCameraTravel}) < 20 world units`);
-    }
-    if (meta.distinctWaypoints < 12) {
-      failures.push(`desktop: distinct bay camera waypoints (${meta.distinctWaypoints}) < 12`);
-    }
-
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await waitDomCommit(page);
-    await page.getByRole('button', { name: 'EXPLODE' }).click();
-    await waitDomCommit(page);
-    const explodeCorridor = await page.evaluate(() => {
-      const stage = document.querySelector('[data-stage-canvas]');
-      const panel = document.querySelector('[data-session-panel]');
-      const raw = stage?.dataset.rackScreenBounds ?? '';
-      return {
-        rb: raw ? JSON.parse(raw) : null,
-        articleRight: panel ? Math.round(panel.getBoundingClientRect().right) : 0
-      };
-    });
-    if (explodeCorridor.rb) {
-      const gap = explodeCorridor.rb.minX - explodeCorridor.articleRight;
-      if (gap < minCorridorGap) minCorridorGap = gap;
-      if (explodeCorridor.rb.maxX > maxRackRight) maxRackRight = explodeCorridor.rb.maxX;
-      if (explodeCorridor.rb.minX < explodeCorridor.articleRight + 24) {
-        failures.push(
-          `desktop: EXPLODE rack minX (${explodeCorridor.rb.minX}) < article.right + 24 (${explodeCorridor.articleRight + 24})`
-        );
-      }
-      if (explodeCorridor.rb.maxX > 1440 - 20) {
-        failures.push(`desktop: EXPLODE rack maxX (${explodeCorridor.rb.maxX}) > 1420`);
-      }
-    }
-    meta.minCorridorGap = Number.isFinite(minCorridorGap) ? minCorridorGap : 0;
-    meta.maxRackRight = maxRackRight;
-    if (shotsDir) {
-      await page.screenshot({
-        animations: 'disabled',
-        path: path.join(shotsDir, `${prefix}-1440x900-explode.png`)
+    if (runIdle) {
+      await waitDomCommit(page);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((resolve) => window.setTimeout(resolve, 150));
       });
+      const drawBefore = await page.evaluate(() => {
+        const stage = document.querySelector('[data-stage-canvas]');
+        return Number(stage?.dataset.drawCount ?? '0');
+      });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.setTimeout(resolve, 450);
+          })
+      );
+      const drawAfter = await page.evaluate(() => {
+        const stage = document.querySelector('[data-stage-canvas]');
+        return Number(stage?.dataset.drawCount ?? '0');
+      });
+      idleDraws = drawAfter - drawBefore;
+      if (idleDraws !== 0) {
+        failures.push(`desktop: frameloop="demand" drew ${idleDraws} idle frames while static`);
+      }
     }
-    await page.getByRole('button', { name: 'EXPLODE' }).click();
-    await waitDomCommit(page);
 
-    await page.evaluate((p) => {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
-    }, SESSION_STOPS[7]);
-    await waitDomCommit(page);
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
-        })
-    );
-    const beforeXray = await sampleRackCanvasRgb(page);
-    await page.getByRole('button', { name: 'X-RAY' }).click();
-    await waitDomCommit(page);
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
-        })
-    );
-    const afterXray = await sampleRackCanvasRgb(page);
-    if (beforeXray && afterXray && beforeXray.length === afterXray.length) {
-      let rackPixels = 0;
-      let changedPixels = 0;
-      for (let i = 0; i < beforeXray.length; i += 4) {
-        if ((beforeXray[i + 3] ?? 0) > 10 || (afterXray[i + 3] ?? 0) > 10) {
-          rackPixels += 1;
-          const delta =
-            Math.abs((beforeXray[i] ?? 0) - (afterXray[i] ?? 0)) +
-            Math.abs((beforeXray[i + 1] ?? 0) - (afterXray[i + 1] ?? 0)) +
-            Math.abs((beforeXray[i + 2] ?? 0) - (afterXray[i + 2] ?? 0));
-          if (delta >= 24) {
-            changedPixels += 1;
-          }
+    if (runExplodeXray) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await waitDomCommit(page);
+      await page.getByRole('button', { name: 'EXPLODE' }).click();
+      await waitDomCommit(page);
+      const explodeCorridor = await page.evaluate(() => {
+        const stage = document.querySelector('[data-stage-canvas]');
+        const panel = document.querySelector('[data-session-panel]');
+        const raw = stage?.dataset.rackScreenBounds ?? '';
+        return {
+          rb: raw ? JSON.parse(raw) : null,
+          articleRight: panel ? Math.round(panel.getBoundingClientRect().right) : 0
+        };
+      });
+      if (explodeCorridor.rb) {
+        const gap = explodeCorridor.rb.minX - explodeCorridor.articleRight;
+        if (gap < minCorridorGap) minCorridorGap = gap;
+        if (explodeCorridor.rb.maxX > maxRackRight) maxRackRight = explodeCorridor.rb.maxX;
+        if (explodeCorridor.rb.minX < explodeCorridor.articleRight + 24) {
+          failures.push(
+            `desktop: EXPLODE rack minX (${explodeCorridor.rb.minX}) < article.right + 24 (${explodeCorridor.articleRight + 24})`
+          );
+        }
+        if (explodeCorridor.rb.maxX > 1440 - 20) {
+          failures.push(`desktop: EXPLODE rack maxX (${explodeCorridor.rb.maxX}) > 1420`);
         }
       }
-      meta.xrayDiffPct = rackPixels > 0 ? Number(((changedPixels / rackPixels) * 100).toFixed(2)) : 0;
-      if (meta.xrayDiffPct < 15) {
-        failures.push(`desktop: bay 08 X-RAY rack pixel delta (${meta.xrayDiffPct}%) < 15%`);
+      if (shotsDir) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(shotsDir, `${prefix}-1440x900-explode.png`)
+        });
       }
-    } else {
-      failures.push('desktop: failed to sample WebGL canvas before/after X-RAY on bay 08');
+      await page.getByRole('button', { name: 'EXPLODE' }).click();
+      await waitDomCommit(page);
+
+      await page.evaluate((p) => {
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
+      }, SESSION_STOPS[7]);
+      await waitDomCommit(page);
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+          })
+      );
+      const beforeXray = await sampleRackCanvasRgb(page);
+      await page.getByRole('button', { name: 'X-RAY' }).click();
+      await waitDomCommit(page);
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+          })
+      );
+      const afterXray = await sampleRackCanvasRgb(page);
+      if (beforeXray && afterXray && beforeXray.length === afterXray.length) {
+        let rackPixels = 0;
+        let changedPixels = 0;
+        for (let i = 0; i < beforeXray.length; i += 4) {
+          if ((beforeXray[i + 3] ?? 0) > 10 || (afterXray[i + 3] ?? 0) > 10) {
+            rackPixels += 1;
+            const delta =
+              Math.abs((beforeXray[i] ?? 0) - (afterXray[i] ?? 0)) +
+              Math.abs((beforeXray[i + 1] ?? 0) - (afterXray[i + 1] ?? 0)) +
+              Math.abs((beforeXray[i + 2] ?? 0) - (afterXray[i + 2] ?? 0));
+            if (delta >= 24) {
+              changedPixels += 1;
+            }
+          }
+        }
+        xrayDiffPct = rackPixels > 0 ? Number(((changedPixels / rackPixels) * 100).toFixed(2)) : 0;
+        if (xrayDiffPct < 15) {
+          failures.push(`desktop: bay 08 X-RAY rack pixel delta (${xrayDiffPct}%) < 15%`);
+        }
+      } else {
+        failures.push('desktop: failed to sample WebGL canvas before/after X-RAY on bay 08');
+      }
+      if (shotsDir) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(shotsDir, `${prefix}-1440x900-s08-xray.png`)
+        });
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(shotsDir, `${prefix}-1440x900-xray.png`)
+        });
+      }
+      await page.getByRole('button', { name: 'X-RAY' }).click();
+      await waitDomCommit(page);
     }
-    if (shotsDir) {
-      await page.screenshot({
-        animations: 'disabled',
-        path: path.join(shotsDir, `${prefix}-1440x900-s08-xray.png`)
-      });
-      await page.screenshot({
-        animations: 'disabled',
-        path: path.join(shotsDir, `${prefix}-1440x900-xray.png`)
-      });
-    }
-    await page.getByRole('button', { name: 'X-RAY' }).click();
-    await waitDomCommit(page);
 
     if (desktopErrors.length > 0) {
       failures.push(...desktopErrors.map((e) => `desktop: runtime error (${e})`));
@@ -1247,7 +1243,52 @@ async function verifyDesktopTour(browser, targetUrl, isLive, shotsDir, prefix) {
     await context.close();
   }
 
-  return { failures, meta };
+  return {
+    failures,
+    camPoints,
+    distinctKeys: Array.from(distinctKeys),
+    minActiveSledZ,
+    minCorridorGap,
+    maxRackRight,
+    idleDraws,
+    xrayDiffPct
+  };
+}
+
+function mergeDesktopTourParts(parts) {
+  const failures = parts.flatMap((part) => part.failures);
+  const camPoints = parts.flatMap((part) => part.camPoints);
+  const distinctKeys = new Set(parts.flatMap((part) => part.distinctKeys));
+  let totalTravel = 0;
+  for (let i = 1; i < camPoints.length; i += 1) {
+    const a = camPoints[i - 1];
+    const b = camPoints[i];
+    totalTravel += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  }
+  const totalCameraTravel = Number(totalTravel.toFixed(2));
+  const distinctWaypoints = distinctKeys.size;
+  if (totalCameraTravel < 20) {
+    failures.push(`desktop: guided camera tour travel (${totalCameraTravel}) < 20 world units`);
+  }
+  if (distinctWaypoints < 12) {
+    failures.push(`desktop: distinct bay camera waypoints (${distinctWaypoints}) < 12`);
+  }
+  const activeSleds = parts.map((p) => p.minActiveSledZ).filter((v) => Number.isFinite(v));
+  const corridorGaps = parts.map((p) => p.minCorridorGap).filter((v) => Number.isFinite(v));
+  const idlePart = parts.find((p) => p.idleDraws >= 0);
+  const xrayPart = parts.find((p) => p.xrayDiffPct > 0);
+  return {
+    failures,
+    meta: {
+      totalCameraTravel,
+      distinctWaypoints,
+      activeSledZ: activeSleds.length ? Number(Math.min(...activeSleds).toFixed(3)) : 0,
+      idleDraws: idlePart ? idlePart.idleDraws : -1,
+      minCorridorGap: corridorGaps.length ? Math.min(...corridorGaps) : 0,
+      maxRackRight: Math.max(...parts.map((p) => p.maxRackRight), 0),
+      xrayDiffPct: xrayPart ? xrayPart.xrayDiffPct : 0
+    }
+  };
 }
 
 async function verifyDesktopFlows(browser, targetUrl, isLive, shotsDir, prefix, mockRequests) {
@@ -1672,36 +1713,72 @@ try {
   }
 
   const slice = (process.env.VERIFY_SLICE ?? 'all').trim().toLowerCase();
-  const runMobile360 = slice === 'all' || slice === 'mobile' || slice === 'mobile360';
-  const runMobile390 = slice === 'all' || slice === 'mobile' || slice === 'mobile390';
-  const runDesktopTour = slice === 'all' || slice === 'desktop' || slice === 'desktop-tour';
-  const runDesktopFlows = slice === 'all' || slice === 'desktop' || slice === 'desktop-flows';
+  const isSingleBrowserSlice = slice === 'desktop-flows' || slice === 'desktop-retina';
 
-  [sharedBrowserA, sharedBrowserB] = await Promise.all([
-    chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
-    chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS })
-  ]);
+  if (isSingleBrowserSlice) {
+    sharedBrowserA = await chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS });
+  } else {
+    [sharedBrowserA, sharedBrowserB] = await Promise.all([
+      chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
+      chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS })
+    ]);
+  }
 
   const prefix = liveUrl ? 'live' : 'local';
-  const [mobile360, mobile390, desktopTour, desktopFlows, retinaResult] = await Promise.all([
-    runMobile360
-      ? verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
-      : Promise.resolve({ failures: [], rows: [] }),
-    runMobile390
-      ? verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
-      : Promise.resolve({ failures: [], rows: [] }),
-    runDesktopTour
-      ? verifyDesktopTour(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
-      : Promise.resolve({ failures: [], meta: null }),
-    runDesktopFlows
-      ? verifyDesktopFlows(sharedBrowserB, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
-      : Promise.resolve({ failures: [], meta: null }),
-    runDesktopFlows
-      ? verifyDesktopRetinaDpr(sharedBrowserA, targetUrl, Boolean(liveUrl))
-      : Promise.resolve({ failures: [], canvasRes: '' })
-  ]);
+  const isLive = Boolean(liveUrl);
+  let mobileResults = [];
+  let desktopTour = { failures: [], meta: null };
+  let desktopFlows = { failures: [], meta: null };
+  let retinaResult = { failures: [], canvasRes: '' };
 
-  const mobileResults = [mobile360, mobile390];
+  if (slice === 'mobile360') {
+    mobileResults = await Promise.all([
+      verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix, 0, 9, false),
+      verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix, 9, 16, true)
+    ]);
+  } else if (slice === 'mobile390') {
+    mobileResults = await Promise.all([
+      verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix, 0, 9, false),
+      verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix, 9, 16, true)
+    ]);
+  } else if (slice === 'mobile') {
+    mobileResults = await Promise.all([
+      verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix),
+      verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix)
+    ]);
+  } else if (slice === 'desktop-tour') {
+    const tourParts = await Promise.all([
+      verifyDesktopTourRange(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, 0, 8, true, false),
+      verifyDesktopTourRange(sharedBrowserB, targetUrl, isLive, saveShotsDir, prefix, 8, 16, false, true)
+    ]);
+    desktopTour = mergeDesktopTourParts(tourParts);
+  } else if (slice === 'desktop-flows') {
+    desktopFlows = await verifyDesktopFlows(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, mockRequests);
+  } else if (slice === 'desktop-retina') {
+    retinaResult = await verifyDesktopRetinaDpr(sharedBrowserA, targetUrl, isLive);
+  } else if (slice === 'desktop') {
+    const [tourPart, flowsRes, retinaRes] = await Promise.all([
+      verifyDesktopTourRange(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, 0, 16, true, true),
+      verifyDesktopFlows(sharedBrowserB, targetUrl, isLive, saveShotsDir, prefix, mockRequests),
+      verifyDesktopRetinaDpr(sharedBrowserA, targetUrl, isLive)
+    ]);
+    desktopTour = mergeDesktopTourParts([tourPart]);
+    desktopFlows = flowsRes;
+    retinaResult = retinaRes;
+  } else {
+    const [m360, m390, tourPart, flowsRes, retinaRes] = await Promise.all([
+      verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix),
+      verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix),
+      verifyDesktopTourRange(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, 0, 16, true, true),
+      verifyDesktopFlows(sharedBrowserB, targetUrl, isLive, saveShotsDir, prefix, mockRequests),
+      verifyDesktopRetinaDpr(sharedBrowserA, targetUrl, isLive)
+    ]);
+    mobileResults = [m360, m390];
+    desktopTour = mergeDesktopTourParts([tourPart]);
+    desktopFlows = flowsRes;
+    retinaResult = retinaRes;
+  }
+
   const allFailures = [
     ...mobileResults.flatMap((res) => res.failures),
     ...desktopTour.failures,
@@ -1750,9 +1827,11 @@ try {
       `distinctWaypoints=${tour.distinctWaypoints}/16`
     );
   }
+  if (retinaResult.canvasRes) {
+    parts.push(`canvasRes=${retinaResult.canvasRes}`);
+  }
   if (flows) {
     parts.push(
-      `canvasRes=${retinaResult.canvasRes}`,
       `askWheelTop=${flows.askWheelScrollTop}px`,
       `cvWheelTop=${flows.cvWheelScrollTop}px`,
       `cvBottom=${flows.cvReachedBottom}`,

@@ -69,10 +69,12 @@ jobs:
           key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
       - if: steps.cache-nm.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund
-      - name: Run gates 1-5 & desktop 16-sled tour, corridor, EXPLODE, X-RAY & idle
+      - name: Verify desktop 16-sled tour, corridor, EXPLODE, X-RAY & idle
         env:
           VERIFY_SLICE: desktop-tour
-        run: bash tools/gates.sh
+        run: |
+          npx --workspace=@profile/web vite build
+          node tools/verify-mobile-ui.mjs
 
   gates-desktop-flows:
     runs-on: ubuntu-latest
@@ -89,15 +91,35 @@ jobs:
           key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
       - if: steps.cache-nm.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund
-      - name: Verify desktop Retina DPR 2, dark scrollbar & dialog wheel flows
+      - name: Verify desktop dark scrollbar & dialog wheel flows
         env:
           VERIFY_SLICE: desktop-flows
         run: |
           npx --workspace=@profile/web vite build
           node tools/verify-mobile-ui.mjs
 
+  gates-desktop-retina:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: cache-nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
+      - if: steps.cache-nm.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Run gates 1-5 & desktop Retina DPR 2 backing canvas on bays 01 & 08
+        env:
+          VERIFY_SLICE: desktop-retina
+        run: bash tools/gates.sh
+
   deploy:
-    needs: [gates-mobile-360, gates-mobile-390, gates-desktop-tour, gates-desktop-flows]
+    needs: [gates-mobile-360, gates-mobile-390, gates-desktop-tour, gates-desktop-flows, gates-desktop-retina]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
