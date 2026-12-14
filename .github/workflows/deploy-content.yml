@@ -10,95 +10,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  gates-mobile-360:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - id: cache-nm
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
-      - if: steps.cache-nm.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
-      - name: Verify 360x640 mobile states & dialog scroll
-        env:
-          VERIFY_SLICE: mobile360
-        run: |
-          npx --workspace=@profile/web vite build
-          node tools/verify-mobile-ui.mjs
-
-  gates-mobile-390:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - id: cache-nm
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
-      - if: steps.cache-nm.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
-      - name: Verify 390x664 mobile states, EXPLODE & CV/Contact wheel scroll
-        env:
-          VERIFY_SLICE: mobile390
-        run: |
-          npx --workspace=@profile/web vite build
-          node tools/verify-mobile-ui.mjs
-
-  gates-desktop-tour:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - id: cache-nm
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
-      - if: steps.cache-nm.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
-      - name: Verify desktop 16-sled tour, corridor, EXPLODE, X-RAY & idle
-        env:
-          VERIFY_SLICE: desktop-tour
-        run: |
-          npx --workspace=@profile/web vite build
-          node tools/verify-mobile-ui.mjs
-
-  gates-desktop-flows:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - id: cache-nm
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
-      - if: steps.cache-nm.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
-      - name: Verify desktop dark scrollbar & dialog wheel flows
-        env:
-          VERIFY_SLICE: desktop-flows
-        run: |
-          npx --workspace=@profile/web vite build
-          node tools/verify-mobile-ui.mjs
-
-  gates-desktop-retina:
+  gates-core:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -117,12 +29,27 @@ jobs:
         env:
           VERIFY_SLICE: desktop-retina
         run: bash tools/gates.sh
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 1
 
-  deploy:
-    needs: [gates-mobile-360, gates-mobile-390, gates-desktop-tour, gates-desktop-flows, gates-desktop-retina]
-    if: github.event_name != 'pull_request'
+  gates-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        slice:
+          - mobile360-a
+          - mobile360-b
+          - mobile390-a
+          - mobile390-b
+          - desktop-tour-a
+          - desktop-tour-b
+          - desktop-flows
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -135,7 +62,25 @@ jobs:
           key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json') }}
       - if: steps.cache-nm.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund
-      - name: Build & sync apps/web/dist to MinIO profile-site bucket
+      - name: Verify Gate 6 slice (${{ matrix.slice }})
+        env:
+          VERIFY_SLICE: ${{ matrix.slice }}
+        run: |
+          npx --workspace=@profile/web vite build
+          node tools/verify-mobile-ui.mjs
+
+  deploy:
+    needs: [gates-core, gates-ui]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+      - name: Sync apps/web/dist to MinIO profile-site bucket
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
@@ -148,7 +93,6 @@ jobs:
             echo "Skipping MinIO static sync: S3 credentials are not configured in repository secrets."
             exit 0
           fi
-          npx --workspace=@profile/web vite build
           mkdir -p ~/.aws
           printf '[default]\ns3 =\n  addressing_style = path\n' > ~/.aws/config
 

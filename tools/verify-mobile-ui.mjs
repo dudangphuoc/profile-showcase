@@ -1255,7 +1255,7 @@ async function verifyDesktopTourRange(
   };
 }
 
-function mergeDesktopTourParts(parts) {
+function mergeDesktopTourParts(parts, minTravel = 20, minWaypoints = 12) {
   const failures = parts.flatMap((part) => part.failures);
   const camPoints = parts.flatMap((part) => part.camPoints);
   const distinctKeys = new Set(parts.flatMap((part) => part.distinctKeys));
@@ -1267,11 +1267,11 @@ function mergeDesktopTourParts(parts) {
   }
   const totalCameraTravel = Number(totalTravel.toFixed(2));
   const distinctWaypoints = distinctKeys.size;
-  if (totalCameraTravel < 20) {
-    failures.push(`desktop: guided camera tour travel (${totalCameraTravel}) < 20 world units`);
+  if (totalCameraTravel < minTravel) {
+    failures.push(`desktop: guided camera tour travel (${totalCameraTravel}) < ${minTravel} world units`);
   }
-  if (distinctWaypoints < 12) {
-    failures.push(`desktop: distinct bay camera waypoints (${distinctWaypoints}) < 12`);
+  if (distinctWaypoints < minWaypoints) {
+    failures.push(`desktop: distinct bay camera waypoints (${distinctWaypoints}) < ${minWaypoints}`);
   }
   const activeSleds = parts.map((p) => p.minActiveSledZ).filter((v) => Number.isFinite(v));
   const corridorGaps = parts.map((p) => p.minCorridorGap).filter((v) => Number.isFinite(v));
@@ -1713,7 +1713,17 @@ try {
   }
 
   const slice = (process.env.VERIFY_SLICE ?? 'all').trim().toLowerCase();
-  const isSingleBrowserSlice = slice === 'desktop-flows' || slice === 'desktop-retina';
+  const singleBrowserSlices = new Set([
+    'mobile360-a',
+    'mobile360-b',
+    'mobile390-a',
+    'mobile390-b',
+    'desktop-tour-a',
+    'desktop-tour-b',
+    'desktop-flows',
+    'desktop-retina'
+  ]);
+  const isSingleBrowserSlice = singleBrowserSlices.has(slice);
 
   if (isSingleBrowserSlice) {
     sharedBrowserA = await chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS });
@@ -1731,7 +1741,23 @@ try {
   let desktopFlows = { failures: [], meta: null };
   let retinaResult = { failures: [], canvasRes: '' };
 
-  if (slice === 'mobile360') {
+  if (slice === 'mobile360-a') {
+    mobileResults = [
+      await verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix, 0, 9, false)
+    ];
+  } else if (slice === 'mobile360-b') {
+    mobileResults = [
+      await verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix, 9, 16, true)
+    ];
+  } else if (slice === 'mobile390-a') {
+    mobileResults = [
+      await verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix, 0, 9, false)
+    ];
+  } else if (slice === 'mobile390-b') {
+    mobileResults = [
+      await verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix, 9, 16, true)
+    ];
+  } else if (slice === 'mobile360') {
     mobileResults = await Promise.all([
       verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix, 0, 9, false),
       verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix, 9, 16, true)
@@ -1746,6 +1772,12 @@ try {
       verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, isLive, saveShotsDir, prefix),
       verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, isLive, saveShotsDir, prefix)
     ]);
+  } else if (slice === 'desktop-tour-a') {
+    const partA = await verifyDesktopTourRange(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, 0, 8, true, false);
+    desktopTour = mergeDesktopTourParts([partA], 10, 6);
+  } else if (slice === 'desktop-tour-b') {
+    const partB = await verifyDesktopTourRange(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, 7, 16, false, true);
+    desktopTour = mergeDesktopTourParts([partB], 10, 6);
   } else if (slice === 'desktop-tour') {
     const tourParts = await Promise.all([
       verifyDesktopTourRange(sharedBrowserA, targetUrl, isLive, saveShotsDir, prefix, 0, 8, true, false),
