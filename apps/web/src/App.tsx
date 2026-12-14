@@ -7,7 +7,7 @@ import { RecruiterDialog } from './components/RecruiterDialog';
 import { SceneErrorBoundary } from './components/SceneErrorBoundary';
 import { SESSIONS } from './data/showcaseData';
 import { cn } from './lib/cn';
-import { QuantumFactoryScene } from './scene/QuantumFactoryScene';
+import { ModularServerRackScene } from './scene/ModularServerRackScene';
 import {
   resolveSessionFromProgress,
   scrollToSession,
@@ -173,11 +173,16 @@ export function App() {
 
     lenis.on('scroll', (instance: Lenis) => {
       const progress = Math.max(0, Math.min(1, instance.progress || 0));
+      const changed =
+        Math.abs(progress - spatialStore.progress) > 1e-5 ||
+        Math.abs(instance.scroll - spatialStore.scroll) > 0.5;
       spatialStore.scroll = instance.scroll;
       spatialStore.progress = progress;
       spatialStore.velocity = instance.velocity;
       syncSession(progress);
-      spatialStore.requestRender();
+      if (changed) {
+        spatialStore.requestRender();
+      }
     });
 
     const onNativeScroll = () => {
@@ -219,13 +224,13 @@ export function App() {
 
       {webglSupported && (
         <SceneErrorBoundary fallback={null}>
-          <QuantumFactoryScene isDocumentVisible={isDocumentVisible} />
+          <ModularServerRackScene isDocumentVisible={isDocumentVisible} />
         </SceneErrorBoundary>
       )}
 
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-y-0 left-0 z-[5] hidden w-[50vw] md:block"
+        className="pointer-events-none fixed inset-y-0 left-0 z-[5] hidden w-[48vw] md:block"
         style={{
           background:
             'linear-gradient(90deg, rgba(9,9,11,0.92) 0%, rgba(9,9,11,0.82) 56%, rgba(9,9,11,0.34) 80%, transparent 100%)'
@@ -406,7 +411,7 @@ export function App() {
                   onClick={() => scrollToSession(1)}
                   className="inline-flex items-center gap-1.5 rounded-md bg-[#f4f4f5] px-3 py-1.5 text-[11px] font-semibold text-[#09090b] transition-colors duration-150 ease-out hover:bg-white md:gap-2 md:px-4 md:py-2.5 md:text-sm"
                 >
-                  Start Factory Tour
+                  Explore 42U Rack
                   <ArrowRight className="h-3.5 w-3.5 md:h-4 md:w-4" aria-hidden="true" />
                 </button>
                 <button
@@ -418,7 +423,7 @@ export function App() {
                 </button>
                 <span className="hidden items-center gap-1.5 pl-1 font-mono-tech text-[11px] text-[#a1a1aa] lg:inline-flex">
                   <ArrowDown className="h-3.5 w-3.5 text-[#a78bfa]" aria-hidden="true" />
-                  Scroll to tour all 16 factory zones
+                  Scroll to inspect all 16 rack sleds
                 </span>
               </div>
             )}
@@ -497,11 +502,11 @@ export function App() {
         )}
       </div>
 
-      <main aria-label="16 quantum factory tour scroll anchors" className="pointer-events-none relative z-0">
+      <main aria-label="16 modular server rack sled scroll anchors" className="pointer-events-none relative z-0">
         {SESSIONS.map((session) => (
           <section
             key={session.code}
-            id={`zone-${session.code}`}
+            id={`bay-${session.code}`}
             aria-label={session.title}
             className="h-[135vh] w-full"
           />

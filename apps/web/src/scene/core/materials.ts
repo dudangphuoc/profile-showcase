@@ -1,138 +1,134 @@
 import * as THREE from 'three';
 import type { MaterialSet } from '../../types/MaterialSet';
-import { createBrushedMetalMaps } from './canvasTextures';
+import { createBrushedMetalMaps, createCircuitBoardMaps } from './canvasTextures';
 
 export function createMaterialSet(envTexture: THREE.Texture): MaterialSet {
   const brushed = createBrushedMetalMaps();
+  const pcb = createCircuitBoardMaps();
 
-  const goldPolished = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#E5C158'),
-    metalness: 1.0,
-    roughness: 0.18,
+  const obsidianChassis = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#18181b'),
+    metalness: 0.56,
+    roughness: 0.4,
     envMap: envTexture,
-    envMapIntensity: 1.25
+    envMapIntensity: 1.08
   });
 
-  const goldSatin = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#D4A93E'),
-    metalness: 1.0,
-    roughness: 0.3,
+  const obsidianCover = obsidianChassis.clone();
+
+  const obsidianPanel = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#23242c'),
+    metalness: 0.54,
+    roughness: 0.35,
+    envMap: envTexture,
+    envMapIntensity: 1.12
+  });
+
+  const titaniumBrushed = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#D4D8E2'),
+    metalness: 0.94,
+    roughness: 0.28,
     roughnessMap: brushed.roughnessMap,
     bumpMap: brushed.bumpMap,
     bumpScale: 0.0014,
     envMap: envTexture,
-    envMapIntensity: 1.15
+    envMapIntensity: 1.24
   });
 
-  const goldDeep = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#A97E24'),
-    metalness: 1.0,
+  const titaniumDark = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#8E97A8'),
+    metalness: 0.9,
     roughness: 0.34,
     envMap: envTexture,
     envMapIntensity: 1.08
   });
 
-  const silverBrushed = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#DCE2EC'),
-    metalness: 0.95,
-    roughness: 0.26,
-    roughnessMap: brushed.roughnessMap,
-    bumpMap: brushed.bumpMap,
-    bumpScale: 0.0012,
+  const pcbBoard = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#ffffff'),
+    map: pcb.colorMap,
+    roughnessMap: pcb.roughnessMap,
+    metalness: 0.3,
+    roughness: 0.5,
+    envMap: envTexture,
+    envMapIntensity: 0.92
+  });
+
+  const goldPin = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#E2BE5B'),
+    metalness: 1.0,
+    roughness: 0.2,
+    envMap: envTexture,
+    envMapIntensity: 1.24
+  });
+
+  const cableSlate = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#5A6170'),
+    metalness: 0.34,
+    roughness: 0.5,
+    envMap: envTexture,
+    envMapIntensity: 0.85
+  });
+
+  const violetActive = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#8B5CF6'),
+    emissive: new THREE.Color('#A78BFA'),
+    emissiveIntensity: 1.45,
+    metalness: 0.18,
+    roughness: 0.24
+  });
+
+  const violetIdle = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#3F3163'),
+    emissive: new THREE.Color('#6D28D9'),
+    emissiveIntensity: 0.3,
+    metalness: 0.28,
+    roughness: 0.38
+  });
+
+  const glassTint = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#D8E0EC'),
+    metalness: 0.26,
+    roughness: 0.14,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
     envMap: envTexture,
     envMapIntensity: 1.15
   });
 
-  const silverDark = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#B0B8C5'),
-    metalness: 0.92,
-    roughness: 0.34,
-    envMap: envTexture,
-    envMapIntensity: 1.0
-  });
-
-  const cableSlate = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#737B88'),
-    metalness: 0.28,
-    roughness: 0.56,
-    envMap: envTexture,
-    envMapIntensity: 0.78
-  });
-
-  const graphiteFrame = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#1E2028'),
-    metalness: 0.74,
-    roughness: 0.42,
-    envMap: envTexture,
-    envMapIntensity: 0.95
-  });
-
-  const graphitePanel = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#2A2D37'),
-    metalness: 0.66,
-    roughness: 0.36,
-    envMap: envTexture,
-    envMapIntensity: 0.98
-  });
-
-  const glassSlate = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#DCE2EC'),
-    metalness: 0.28,
-    roughness: 0.14,
-    transparent: true,
-    opacity: 0.26,
-    depthWrite: false,
-    envMap: envTexture,
-    envMapIntensity: 1.1
-  });
-
-  const violetPin = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#8B5CF6'),
-    emissive: new THREE.Color('#A78BFA'),
-    emissiveIntensity: 1.35,
-    metalness: 0.2,
-    roughness: 0.28
-  });
-
-  const goldOuterShell = goldPolished.clone();
-  const goldRibShell = goldSatin.clone();
-  const silverOuterShell = silverBrushed.clone();
-  const factoryOuterShell = graphiteFrame.clone();
-
   const allMaterials: THREE.Material[] = [
-    goldPolished,
-    goldSatin,
-    goldDeep,
-    silverBrushed,
-    silverDark,
+    obsidianChassis,
+    obsidianCover,
+    obsidianPanel,
+    titaniumBrushed,
+    titaniumDark,
+    pcbBoard,
+    goldPin,
     cableSlate,
-    graphiteFrame,
-    graphitePanel,
-    glassSlate,
-    violetPin,
-    goldOuterShell,
-    goldRibShell,
-    silverOuterShell,
-    factoryOuterShell
+    violetActive,
+    violetIdle,
+    glassTint
   ];
 
-  const allTextures: THREE.Texture[] = [brushed.roughnessMap, brushed.bumpMap];
+  const allTextures: THREE.Texture[] = [
+    brushed.roughnessMap,
+    brushed.bumpMap,
+    pcb.colorMap,
+    pcb.roughnessMap
+  ];
 
   return {
-    goldPolished,
-    goldSatin,
-    goldDeep,
-    silverBrushed,
-    silverDark,
+    obsidianChassis,
+    obsidianCover,
+    obsidianPanel,
+    titaniumBrushed,
+    titaniumDark,
+    pcbBoard,
+    goldPin,
     cableSlate,
-    graphiteFrame,
-    graphitePanel,
-    glassSlate,
-    violetPin,
-    goldOuterShell,
-    goldRibShell,
-    silverOuterShell,
-    factoryOuterShell,
+    violetActive,
+    violetIdle,
+    glassTint,
     dispose: () => {
       allMaterials.forEach((m) => m.dispose());
       allTextures.forEach((t) => t.dispose());

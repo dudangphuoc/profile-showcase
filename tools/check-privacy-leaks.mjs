@@ -32,6 +32,16 @@ const GENERIC_PATTERNS = [
   { name: 'slack-token', regex: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g }
 ];
 
+const FORBIDDEN_ARCH_TERMS = [
+  'quantum',
+  'dilution',
+  'chandelier',
+  'cryo',
+  'qubit',
+  'superconducting',
+  'factory tour'
+];
+
 const FORBIDDEN_PUBLIC_UI_STRINGS = [
   'Tailor CV',
   'tailor cv',
@@ -110,7 +120,21 @@ for (const filePath of files) {
   if (relativePath === 'tools/check-privacy-leaks.mjs') {
     continue;
   }
+  const lowerPath = relativePath.toLowerCase();
+  for (const term of FORBIDDEN_ARCH_TERMS) {
+    if (lowerPath.includes(term)) {
+      findings.push(`${relativePath}:0 [forbidden-arch-filename:${term}]`);
+    }
+  }
   const content = readFileSync(filePath, 'utf8');
+  const lowerAllContent = content.toLowerCase();
+  for (const term of FORBIDDEN_ARCH_TERMS) {
+    const idx = lowerAllContent.indexOf(term);
+    if (idx !== -1) {
+      const line = content.slice(0, idx).split('\n').length;
+      findings.push(`${relativePath}:${line} [forbidden-arch-term:${term}]`);
+    }
+  }
 
   for (const rule of GENERIC_PATTERNS) {
     rule.regex.lastIndex = 0;

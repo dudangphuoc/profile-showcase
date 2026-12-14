@@ -458,7 +458,7 @@ async function auditDomAndPixels(page, scopeLabel, checkStageBounds) {
           failures.push(`${label}: WebGL canvas corner alpha (${cornerAlpha}) !== 0 (expected transparent canvas)`);
         }
         if (objTopY === null || objBottomY === null) {
-          failures.push(`${label}: no 3D Chandelier pixels detected on transparent WebGL canvas`);
+          failures.push(`${label}: no 3D server rack pixels detected on transparent WebGL canvas`);
         } else {
           if (objTopY < headerBottom + 12) {
             failures.push(
@@ -537,11 +537,23 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       const peekAudit = await auditDomAndPixels(page, peekLabel, true);
       failures.push(...peekAudit.failures);
 
-      if (shotsDir && (idx === 0 || idx === 5)) {
-        await page.screenshot({
-          animations: 'disabled',
-          path: path.join(shotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}-peek.png`)
-        });
+      if (shotsDir) {
+        if (idx === 0) {
+          await page.screenshot({
+            animations: 'disabled',
+            path: path.join(shotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}-peek.png`)
+          });
+        } else if (vp.width === 390 && idx === 5) {
+          await page.screenshot({
+            animations: 'disabled',
+            path: path.join(shotsDir, `${prefix}-390x664-s06-hotswap-peek.png`)
+          });
+        } else if (vp.width === 360 && idx === 8) {
+          await page.screenshot({
+            animations: 'disabled',
+            path: path.join(shotsDir, `${prefix}-360x640-s09-hotswap-peek.png`)
+          });
+        }
       }
 
       rows.push({
@@ -571,7 +583,7 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       }
       failures.push(...expAudit.failures);
 
-      if (shotsDir && ((vp.width === 390 && idx === 11) || (vp.width === 360 && idx === 15))) {
+      if (shotsDir && ((vp.width === 390 && idx === 13) || (vp.width === 360 && idx === 15))) {
         await page.screenshot({
           animations: 'disabled',
           path: path.join(shotsDir, `${prefix}-${vp.width}x${vp.height}-s${code}-expanded.png`)
@@ -601,6 +613,38 @@ async function verifyMobileViewport(browser, vp, targetUrl, isLive, shotsDir, pr
       }
     }
 
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    await waitForStageSettle(page, '01', false);
+    await page.getByRole('button', { name: 'EXPLODE' }).click();
+    await waitDomCommit(page);
+    await waitForStageSettle(page, '01', false);
+    const explodeLabel = `${vp.width}x${vp.height} EXPLODE Peek`;
+    const explodeAudit = await auditDomAndPixels(page, explodeLabel, true);
+    failures.push(...explodeAudit.failures);
+    rows.push({
+      vp: `${vp.width}x${vp.height}`,
+      layer: 'EXPLODE',
+      state: 'Peek',
+      headerBottom: explodeAudit.headerBottom,
+      sheetTop: explodeAudit.sheetTop,
+      objTopY: explodeAudit.objTopY,
+      gapHdr: explodeAudit.gapHdr,
+      objBottomY: explodeAudit.objBottomY,
+      gapSheet: explodeAudit.gapSheet,
+      stageMinY: explodeAudit.stageMinY,
+      stageMaxY: explodeAudit.stageMaxY
+    });
+    if (shotsDir && vp.width === 390) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-390x664-explode-peek.png`)
+      });
+    }
+    await page.getByRole('button', { name: 'EXPLODE' }).click();
+    await waitDomCommit(page);
+
     await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
     await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
     for (const tabName of ['Ask', 'Request CV', 'Direct Contact']) {
@@ -628,6 +672,8 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     cornerAlpha: null,
     totalCameraTravel: 0,
     distinctWaypoints: 0,
+    activeSledZ: 0,
+    idleDraws: -1,
     persistedSessionKey: '',
     turn2ThreadIdSent: '',
     reloadedMessagesCount: 0,
@@ -771,17 +817,26 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     meta.dockCount = desktopCheck.dockCount;
     meta.cornerAlpha = desktopCheck.cornerAlpha;
 
+    const desktopErrors = [];
+    page.on('pageerror', (err) => desktopErrors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        desktopErrors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
     const desktopShotNames = new Map([
-      [0, 's01-overview'],
-      [2, 's03-compute'],
-      [5, 's06-vaults'],
-      [8, 's09-telemetry'],
-      [11, 's12-rag'],
-      [15, 's16-overlook']
+      [0, 's01-rack-overview'],
+      [2, 's03-dotnet-hotswap'],
+      [5, 's06-nvme-hotswap'],
+      [8, 's09-jt808-hotswap'],
+      [11, 's12-rag-hotswap'],
+      [15, 's16-rack-synthesis']
     ]);
 
     const camPoints = [];
     const distinctKeys = new Set();
+    let minActiveSledZ = Number.POSITIVE_INFINITY;
 
     for (let idx = 0; idx < SESSION_STOPS.length; idx += 1) {
       const code = String(idx + 1).padStart(2, '0');
@@ -802,12 +857,13 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
               const stageCode = stage?.dataset.stageSession ?? '';
               const camPos = stage?.dataset.camPos ?? '';
               const camLook = stage?.dataset.camLook ?? '';
+              const activeSledZ = stage?.dataset.activeSledZ ?? '';
               if (curCode === expectedCode && stageCode === expectedCode && camPos && camLook) {
-                resolve({ camPos, camLook });
+                resolve({ camPos, camLook, activeSledZ });
                 return;
               }
               if (performance.now() >= deadline) {
-                resolve({ camPos, camLook });
+                resolve({ camPos, camLook, activeSledZ });
                 return;
               }
               window.requestAnimationFrame(tick);
@@ -822,7 +878,16 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         camPoints.push(coords);
         distinctKeys.add(coords.map((n) => Math.round(n * 4) / 4).join(','));
       } else {
-        failures.push(`desktop: missing data-cam-pos telemetry on zone ${code}`);
+        failures.push(`desktop: missing data-cam-pos telemetry on bay ${code}`);
+      }
+
+      if (idx >= 1 && idx <= 14) {
+        const sledZ = Number(telemetry.activeSledZ);
+        if (!Number.isFinite(sledZ) || sledZ < 0.4) {
+          failures.push(`desktop: hot-swap slide-out data-active-sled-z (${telemetry.activeSledZ}) < 0.4 on bay ${code}`);
+        } else if (sledZ < minActiveSledZ) {
+          minActiveSledZ = sledZ;
+        }
       }
 
       const shotTag = desktopShotNames.get(idx);
@@ -832,6 +897,32 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
           path: path.join(shotsDir, `${prefix}-1440x900-${shotTag}.png`)
         });
       }
+    }
+
+    meta.activeSledZ = Number.isFinite(minActiveSledZ) ? Number(minActiveSledZ.toFixed(3)) : 0;
+
+    await waitDomCommit(page);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+    });
+    const drawBefore = await page.evaluate(() => {
+      const stage = document.querySelector('[data-stage-canvas]');
+      return Number(stage?.dataset.drawCount ?? '0');
+    });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.setTimeout(resolve, 450);
+        })
+    );
+    const drawAfter = await page.evaluate(() => {
+      const stage = document.querySelector('[data-stage-canvas]');
+      return Number(stage?.dataset.drawCount ?? '0');
+    });
+    meta.idleDraws = drawAfter - drawBefore;
+    if (meta.idleDraws !== 0) {
+      failures.push(`desktop: frameloop="demand" drew ${meta.idleDraws} idle frames while static`);
     }
 
     let totalTravel = 0;
@@ -849,7 +940,40 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
       failures.push(`desktop: guided camera tour travel (${meta.totalCameraTravel}) < 20 world units`);
     }
     if (meta.distinctWaypoints < 12) {
-      failures.push(`desktop: distinct zone camera waypoints (${meta.distinctWaypoints}) < 12`);
+      failures.push(`desktop: distinct bay camera waypoints (${meta.distinctWaypoints}) < 12`);
+    }
+
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await waitDomCommit(page);
+    await page.getByRole('button', { name: 'EXPLODE' }).click();
+    await waitDomCommit(page);
+    if (shotsDir) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-explode.png`)
+      });
+    }
+    await page.getByRole('button', { name: 'EXPLODE' }).click();
+    await waitDomCommit(page);
+
+    await page.evaluate((p) => {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: Math.round(p * maxScroll), behavior: 'instant' });
+    }, SESSION_STOPS[5]);
+    await waitDomCommit(page);
+    await page.getByRole('button', { name: 'X-RAY' }).click();
+    await waitDomCommit(page);
+    if (shotsDir) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(shotsDir, `${prefix}-1440x900-xray.png`)
+      });
+    }
+    await page.getByRole('button', { name: 'X-RAY' }).click();
+    await waitDomCommit(page);
+
+    if (desktopErrors.length > 0) {
+      failures.push(...desktopErrors.map((e) => `desktop: runtime error (${e})`));
     }
 
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -1049,7 +1173,7 @@ try {
     ...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999))
   );
   console.log(
-    `verify-mobile-ui: PASS (64 Peek+Expanded pixel-verified 3D states + 6 mobile dialog tabs + desktop 16-dock/theme/favicon/chat-reload/16-zone-tour = 72 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
+    `verify-mobile-ui: PASS (64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs + desktop 16-dock/theme/favicon/chat-reload/16-sled-tour/hotswap/idle/xray = 77 checks, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, idleDraws=${desktopResult.meta.idleDraws}, activeSledZ=${desktopResult.meta.activeSledZ}, cameraTravel=${desktopResult.meta.totalCameraTravel}u, distinctWaypoints=${desktopResult.meta.distinctWaypoints}/16, title="${desktopResult.meta.title}", favicon=${desktopResult.meta.faviconStatus}, sessionKey="${desktopResult.meta.persistedSessionKey}")`
   );
 } finally {
   await Promise.all([

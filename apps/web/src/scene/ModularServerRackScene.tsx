@@ -12,116 +12,61 @@ import type { LeaderAnchorData } from '../types/LeaderAnchorData';
 import type { StackSceneProps } from '../types/StackSceneProps';
 import { buildStudioEnvironment } from './core/buildStudioEnvironment';
 import { createMaterialSet } from './core/materials';
-import { FactoryCoreJunctions } from './factory/FactoryCoreJunctions';
-import { FactoryEastWing } from './factory/FactoryEastWing';
-import { FactoryGantryFrame } from './factory/FactoryGantryFrame';
-import { FactoryWestWing } from './factory/FactoryWestWing';
-import { ChandelierLowerLayers } from './layers/ChandelierLowerLayers';
-import { ChandelierMidLayers } from './layers/ChandelierMidLayers';
-import { ChandelierUpperLayers } from './layers/ChandelierUpperLayers';
+import { SLED_COUNT, SLED_HOME_Y } from './core/rackGeometry';
+import { RackChassis42U } from './rack/RackChassis42U';
+import { RackSledsGroup } from './rack/RackSledsGroup';
 
-const HOME_LAYER_Y: number[] = [
-  1.76,
-  1.58,
-  1.45,
-  1.1,
-  1.08,
-  0.76,
-  0.42,
-  0.08,
-  -0.26,
-  -0.26,
-  -0.6,
-  -0.92,
-  -1.24,
-  -1.42,
-  -1.52,
-  -1.68
-];
-
-const RAW_CAMERA_WAYPOINTS: Array<[number, number, number]> = [
-  [6.0, 4.1, 11.8],
-  [1.35, 2.35, 4.95],
-  [5.45, 1.68, 3.45],
-  [5.85, 1.05, -2.55],
-  [4.15, 1.38, 4.75],
-  [-5.55, 1.28, 3.55],
-  [-5.75, 0.68, -2.65],
-  [-3.95, 0.85, -5.25],
-  [2.55, 0.68, 4.65],
-  [5.15, 0.05, -4.35],
-  [-1.25, -0.1, 3.95],
-  [-4.65, -0.1, 4.25],
-  [4.45, -0.42, 3.35],
-  [-4.35, -0.42, 3.15],
-  [1.55, -0.82, 4.35],
-  [-6.2, 4.2, 11.4]
+const CAMERA_WAYPOINTS: Array<[number, number, number]> = [
+  [3.65, 0.45, 7.6],
+  [2.78, 1.72, 2.95],
+  [2.52, 1.5, 2.78],
+  [3.05, 1.28, 2.08],
+  [2.56, 1.05, 3.05],
+  [2.9, 0.82, 2.68],
+  [3.12, 0.6, 1.98],
+  [2.48, 0.38, 3.02],
+  [2.78, 0.16, 2.72],
+  [3.08, -0.06, 2.04],
+  [2.52, -0.28, 3.06],
+  [2.86, -0.5, 2.65],
+  [3.08, -0.72, 2.02],
+  [2.52, -0.94, 2.98],
+  [2.96, -1.14, 2.24],
+  [-3.45, 0.32, 7.55]
 ];
 
 const LOOK_TARGETS: Array<[number, number, number]> = [
-  [0.0, -0.05, 0.0],
-  [0.0, 1.55, 1.55],
-  [2.75, 0.72, 0.85],
-  [2.85, 0.3, -1.0],
-  [2.05, 0.45, 2.2],
-  [-2.85, 0.55, 0.9],
-  [-2.85, -0.05, -1.0],
-  [-1.9, 0.05, -2.5],
-  [0.65, -0.04, 1.25],
-  [2.5, -0.58, -1.95],
-  [-0.2, -0.82, 0.75],
-  [-2.15, -0.65, 1.85],
-  [1.95, -1.12, 1.1],
-  [-1.85, -1.08, 0.9],
-  [0.0, -1.42, 0.45],
-  [0.0, -0.08, 0.0]
-];
-
-const CAMERA_WAYPOINTS: Array<[number, number, number]> = RAW_CAMERA_WAYPOINTS.map(
-  ([cx, cy, cz], idx) => {
-    if (idx === 0 || idx === RAW_CAMERA_WAYPOINTS.length - 1) {
-      return [cx, cy, cz];
-    }
-    const [lx, ly, lz] = LOOK_TARGETS[idx] ?? [0, 0, 0];
-    const scale = 1.24;
-    return [
-      Number((lx + (cx - lx) * scale).toFixed(3)),
-      Number((ly + (cy - ly) * scale).toFixed(3)),
-      Number((lz + (cz - lz) * scale).toFixed(3))
-    ];
-  }
-);
-
-const ZONE_BASE_POSITIONS: Array<[number, number, number] | null> = [
-  null,
-  [0, 1.55, 1.9],
-  [3.0, 0.65, 0.9],
-  [3.1, 0.25, -1.05],
-  [2.15, 0.45, 2.35],
-  [-3.05, 0.35, 0.95],
-  [-3.1, -0.15, -1.05],
-  [-1.95, -0.35, -2.65],
-  [1.05, -0.14, 1.98],
-  [2.65, -0.85, -2.05],
-  [0, -0.92, 0],
-  [-2.25, -0.92, 1.95],
-  [2.05, -1.28, 1.15],
-  [-1.95, -1.28, 0.95],
-  [0, -1.48, 0],
-  null
+  [0.0, 0.0, 0.0],
+  [0.0, SLED_HOME_Y[1] ?? 1.4, 0.16],
+  [0.0, SLED_HOME_Y[2] ?? 1.18, 0.18],
+  [0.0, SLED_HOME_Y[3] ?? 0.97, 0.04],
+  [0.0, SLED_HOME_Y[4] ?? 0.75, 0.18],
+  [0.0, SLED_HOME_Y[5] ?? 0.54, 0.16],
+  [0.0, SLED_HOME_Y[6] ?? 0.32, 0.02],
+  [0.0, SLED_HOME_Y[7] ?? 0.11, 0.18],
+  [0.0, SLED_HOME_Y[8] ?? -0.11, 0.16],
+  [0.0, SLED_HOME_Y[9] ?? -0.32, 0.04],
+  [0.0, SLED_HOME_Y[10] ?? -0.54, 0.18],
+  [0.0, SLED_HOME_Y[11] ?? -0.75, 0.16],
+  [0.0, SLED_HOME_Y[12] ?? -0.97, 0.04],
+  [0.0, SLED_HOME_Y[13] ?? -1.18, 0.18],
+  [0.0, SLED_HOME_Y[14] ?? -1.4, 0.08],
+  [0.0, -0.02, 0.0]
 ];
 
 const OVERVIEW_ANCHOR_POSITIONS: Array<[number, number, number]> = [
-  [0.0, 1.72, 0.6],
-  [3.05, 0.55, -0.95],
-  [-3.0, 0.65, 0.95],
-  [-1.95, 0.3, -2.55],
-  [1.05, 0.05, 1.9],
-  [-2.2, -0.65, 1.95],
-  [0.0, -1.45, 0.95]
+  [0.58, SLED_HOME_Y[0] ?? 1.61, 0.58],
+  [0.58, SLED_HOME_Y[3] ?? 0.97, 0.56],
+  [0.58, SLED_HOME_Y[5] ?? 0.54, 0.62],
+  [0.58, SLED_HOME_Y[7] ?? 0.11, 0.56],
+  [0.58, SLED_HOME_Y[8] ?? -0.11, 0.56],
+  [0.58, SLED_HOME_Y[11] ?? -0.75, 0.56],
+  [0.58, SLED_HOME_Y[14] ?? -1.4, 0.56]
 ];
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const EXPLODED_DESKTOP_CAM = new THREE.Vector3(4.55, 0.62, 8.75);
+const EXPLODED_DESKTOP_LOOK = new THREE.Vector3(0, 0, -0.05);
 
 function mapProgressToSplineT(progress: number): number {
   const count = SESSION_PROGRESS_STOPS.length;
@@ -144,22 +89,27 @@ function mapProgressToSplineT(progress: number): number {
   return 1;
 }
 
-function FactoryRigAndTour({
+function ServerRackRig({
   stageContainerRef
 }: {
   stageContainerRef: RefObject<HTMLDivElement | null>;
 }) {
   const { gl, scene, camera, size, invalidate } = useThree();
   const rootGroupRef = useRef<THREE.Group | null>(null);
-  const layerRefs = useRef<Array<THREE.Group | null>>(Array.from({ length: 16 }, () => null));
-  const zoneRefs = useRef<Array<THREE.Group | null>>(Array.from({ length: 16 }, () => null));
-  const zoneLightRef = useRef<THREE.PointLight | null>(null);
+  const backplaneRef = useRef<THREE.Group | null>(null);
+  const crownRef = useRef<THREE.Group | null>(null);
+  const plinthRef = useRef<THREE.Group | null>(null);
+  const sledRefs = useRef<Array<THREE.Group | null>>(Array.from({ length: SLED_COUNT }, () => null));
+  const sledLedRefs = useRef<Array<THREE.Mesh | null>>(Array.from({ length: SLED_COUNT }, () => null));
+  const sledFiberRefs = useRef<Array<THREE.Mesh | null>>(Array.from({ length: SLED_COUNT }, () => null));
+  const dockLedRefs = useRef<Array<THREE.Mesh | null>>(Array.from({ length: SLED_COUNT }, () => null));
+  const bayLightRef = useRef<THREE.PointLight | null>(null);
 
   const smoothedProgressRef = useRef(0);
-  const smoothedLookRef = useRef(new THREE.Vector3(0, -0.05, 0));
-  const desiredCamRef = useRef(new THREE.Vector3(6.0, 4.1, 11.8));
-  const desiredLookRef = useRef(new THREE.Vector3(0, -0.05, 0));
-  const appliedMaskRef = useRef('');
+  const smoothedExplodeRef = useRef(0);
+  const smoothedLookRef = useRef(new THREE.Vector3(0, 0, 0));
+  const desiredCamRef = useRef(new THREE.Vector3(3.65, 0.45, 7.6));
+  const desiredLookRef = useRef(new THREE.Vector3(0, 0, 0));
   const projVecRef = useRef(new THREE.Vector3());
   const dirVecRef = useRef(new THREE.Vector3());
   const forwardVecRef = useRef(new THREE.Vector3());
@@ -167,7 +117,6 @@ function FactoryRigAndTour({
   const upVecRef = useRef(new THREE.Vector3());
   const relVecRef = useRef(new THREE.Vector3());
   const stageBoxRef = useRef(new THREE.Box3());
-  const partBoxRef = useRef(new THREE.Box3());
 
   const smoothedViewOffsetXRef = useRef(0);
   const smoothedViewOffsetYRef = useRef(0);
@@ -176,6 +125,8 @@ function FactoryRigAndTour({
   const appliedViewWidthRef = useRef(0);
   const appliedViewHeightRef = useRef(0);
   const hasViewOffsetRef = useRef(false);
+  const lastActiveBayRef = useRef(-1);
+  const drawCountRef = useRef(0);
 
   const studio = useMemo(() => buildStudioEnvironment(gl), [gl]);
   const materials = useMemo(() => createMaterialSet(studio.envTexture), [studio.envTexture]);
@@ -202,10 +153,10 @@ function FactoryRigAndTour({
   );
 
   useLayoutEffect(() => {
-    for (let i = 0; i < HOME_LAYER_Y.length; i += 1) {
-      const grp = layerRefs.current[i];
-      if (grp) {
-        grp.position.set(0, HOME_LAYER_Y[i] ?? 0, 0);
+    for (let i = 0; i < SLED_HOME_Y.length; i += 1) {
+      const sled = sledRefs.current[i];
+      if (sled) {
+        sled.position.set(0, SLED_HOME_Y[i] ?? 0, 0);
       }
     }
   }, []);
@@ -235,6 +186,7 @@ function FactoryRigAndTour({
   }, [size.width, size.height, invalidate]);
 
   useFrame((_state, delta) => {
+    drawCountRef.current += 1;
     const dt = Math.min(delta, 0.05);
     const alpha = spatialStore.reducedMotion ? 1 : 1 - Math.exp(-12 * dt);
     let moving = false;
@@ -255,29 +207,38 @@ function FactoryRigAndTour({
     );
 
     const sessionIndex = resolveSessionFromProgress(smoothedProgressRef.current);
-    const explode = spatialStore.manualExplode !== null ? spatialStore.manualExplode : 0;
+    const targetExplode = spatialStore.manualExplode !== null ? spatialStore.manualExplode : 0;
+    smoothedExplodeRef.current = trackLerp(smoothedExplodeRef.current, targetExplode, alpha);
+    const explode = smoothedExplodeRef.current;
     const xray = spatialStore.xrayMode;
 
-    const xrayShellMaterials = [
-      materials.goldOuterShell,
-      materials.goldRibShell,
-      materials.silverOuterShell,
-      materials.factoryOuterShell
-    ];
-    const targetOpacity = xray ? 0.22 : 1.0;
-    for (const mat of xrayShellMaterials) {
-      if (mat.transparent !== xray) {
-        mat.transparent = xray;
-        mat.depthWrite = !xray;
-        mat.needsUpdate = true;
-        moving = true;
+    const coverMat = materials.obsidianCover;
+    const targetOpacity = xray ? 0.16 : 1.0;
+    if (coverMat.transparent !== xray) {
+      coverMat.transparent = xray;
+      coverMat.depthWrite = !xray;
+      coverMat.needsUpdate = true;
+      moving = true;
+    }
+    coverMat.opacity = trackLerp(coverMat.opacity, targetOpacity, alpha);
+
+    if (lastActiveBayRef.current !== sessionIndex) {
+      for (let i = 0; i < SLED_COUNT; i += 1) {
+        const active = i === sessionIndex;
+        const mat = active ? materials.violetActive : materials.violetIdle;
+        const led = sledLedRefs.current[i];
+        const fiber = sledFiberRefs.current[i];
+        const dock = dockLedRefs.current[i];
+        if (led) led.material = mat;
+        if (fiber) fiber.material = mat;
+        if (dock) dock.material = mat;
       }
-      mat.opacity = trackLerp(mat.opacity, targetOpacity, alpha);
+      lastActiveBayRef.current = sessionIndex;
     }
 
     const isMobile = size.width < 768;
     if (camera instanceof THREE.PerspectiveCamera) {
-      const targetFov = isMobile ? 40 : 34;
+      const targetFov = isMobile ? 38 : 34;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = targetFov;
         camera.updateProjectionMatrix();
@@ -285,38 +246,42 @@ function FactoryRigAndTour({
       }
     }
 
-    const splitOffset = sessionIndex === 0 || sessionIndex === 15 ? 0 : 0.12;
-    const explodeSpacing = 0.11;
-    for (let i = 0; i < HOME_LAYER_Y.length; i += 1) {
-      const grp = layerRefs.current[i];
-      if (!grp) {
-        continue;
-      }
-      const baseY = HOME_LAYER_Y[i] ?? 0;
-      let targetY = baseY;
+    for (let i = 0; i < SLED_COUNT; i += 1) {
+      const sled = sledRefs.current[i];
+      if (!sled) continue;
+      const homeY = SLED_HOME_Y[i] ?? 0;
+      const explodeY = (7.5 - i) * 0.052 * explode;
+      const targetY = homeY + explodeY;
+
+      let targetZ = 0;
       if (explode > 0.01) {
-        targetY += (7.5 - i) * explodeSpacing * explode;
-      } else if (splitOffset > 0) {
-        if (i < sessionIndex) {
-          targetY += splitOffset;
-        } else if (i > sessionIndex) {
-          targetY -= splitOffset;
-        }
+        targetZ = (i % 2 === 0 ? 0.52 : 0.16) * explode;
+      } else if (i === sessionIndex) {
+        targetZ = sessionIndex === 0 || sessionIndex === 15 ? 0.24 : 0.52;
+      } else if (sessionIndex === 0 && (i === 5 || i === 11)) {
+        targetZ = 0.14;
       }
-      grp.position.y = trackLerp(grp.position.y, targetY, alpha);
+
+      sled.position.y = trackLerp(sled.position.y, targetY, alpha);
+      sled.position.z = trackLerp(sled.position.z, targetZ, alpha);
     }
 
-    for (let i = 0; i < ZONE_BASE_POSITIONS.length; i += 1) {
-      const grp = zoneRefs.current[i];
-      const base = ZONE_BASE_POSITIONS[i];
-      if (!grp || !base) {
-        continue;
-      }
-      const radialBoost = 1 + 0.24 * explode;
-      const activeLift = sessionIndex === i && sessionIndex > 0 && sessionIndex < 15 ? 0.06 : 0;
-      grp.position.x = trackLerp(grp.position.x, base[0] * radialBoost, alpha);
-      grp.position.y = trackLerp(grp.position.y, base[1] + activeLift, alpha);
-      grp.position.z = trackLerp(grp.position.z, base[2] * radialBoost, alpha);
+    if (backplaneRef.current) {
+      backplaneRef.current.position.z = trackLerp(
+        backplaneRef.current.position.z,
+        -0.62 - 0.44 * explode,
+        alpha
+      );
+    }
+    if (crownRef.current) {
+      crownRef.current.position.y = trackLerp(crownRef.current.position.y, 1.855 + 0.42 * explode, alpha);
+    }
+    if (plinthRef.current) {
+      plinthRef.current.position.y = trackLerp(
+        plinthRef.current.position.y,
+        -1.855 - 0.42 * explode,
+        alpha
+      );
     }
 
     const targetYaw = isMobile ? spatialStore.targetYaw : 0;
@@ -330,49 +295,30 @@ function FactoryRigAndTour({
     camSpline.getPoint(splineT, desiredCamRef.current);
     lookSpline.getPoint(splineT, desiredLookRef.current);
 
-    if (explode > 0.01) {
-      dirVecRef.current.subVectors(desiredCamRef.current, desiredLookRef.current);
-      desiredCamRef.current.copy(desiredLookRef.current).addScaledVector(dirVecRef.current, 1 + 0.28 * explode);
+    if (!isMobile && explode > 0.01) {
+      desiredCamRef.current.lerp(EXPLODED_DESKTOP_CAM, explode);
+      desiredLookRef.current.lerp(EXPLODED_DESKTOP_LOOK, explode);
     }
 
-    if (zoneLightRef.current) {
-      zoneLightRef.current.position.set(
-        desiredLookRef.current.x,
-        desiredLookRef.current.y + 0.9,
-        desiredLookRef.current.z + 0.45
-      );
+    const activeSled = sledRefs.current[sessionIndex];
+    const activeSledY = activeSled ? activeSled.position.y : (SLED_HOME_Y[sessionIndex] ?? 0);
+    const activeSledZ = activeSled ? activeSled.position.z : 0;
+
+    if (bayLightRef.current) {
+      bayLightRef.current.position.set(0.45, activeSledY + 0.28, activeSledZ + 0.95);
     }
 
     const aspect = size.width / Math.max(1, size.height);
 
     if (isMobile && camera instanceof THREE.PerspectiveCamera) {
       stageBoxRef.current.makeEmpty();
-      const focusZone =
-        sessionIndex > 0 && sessionIndex < 15 ? zoneRefs.current[sessionIndex] : null;
-
-      if (focusZone) {
-        partBoxRef.current.setFromObject(focusZone);
-        if (!partBoxRef.current.isEmpty()) {
-          stageBoxRef.current.union(partBoxRef.current);
-        }
-        const coreLayer = layerRefs.current[sessionIndex];
-        if (coreLayer && (sessionIndex === 8 || sessionIndex === 10 || sessionIndex === 14)) {
-          partBoxRef.current.setFromObject(coreLayer);
-          if (!partBoxRef.current.isEmpty()) {
-            stageBoxRef.current.union(partBoxRef.current);
-          }
-        }
-        if (!stageBoxRef.current.isEmpty()) {
-          stageBoxRef.current.expandByScalar(0.35);
-        }
-      } else if (rootGroupRef.current) {
+      if (rootGroupRef.current) {
         stageBoxRef.current.setFromObject(rootGroupRef.current);
       }
-
       if (stageBoxRef.current.isEmpty()) {
         stageBoxRef.current.set(
-          new THREE.Vector3(-3.8, -2.0, -3.4),
-          new THREE.Vector3(3.8, 2.2, 3.4)
+          new THREE.Vector3(-0.8, -2.0, -0.8),
+          new THREE.Vector3(0.8, 2.0, 1.1)
         );
       }
 
@@ -390,9 +336,8 @@ function FactoryRigAndTour({
       const stageWidth = Math.max(160, size.width - 24);
       const stageCenterY = (stageTop + stageBottom) * 0.5;
 
-      dirVecRef.current.subVectors(desiredCamRef.current, desiredLookRef.current);
-      const baseDist = Math.max(1.2, dirVecRef.current.length());
-      dirVecRef.current.divideScalar(baseDist);
+      const mobileAzimuth = 0.42 + (sessionIndex % 2 === 0 ? 0.06 : -0.04);
+      dirVecRef.current.set(Math.sin(mobileAzimuth), 0.08, Math.cos(mobileAzimuth)).normalize();
 
       forwardVecRef.current.copy(dirVecRef.current).negate();
       rightVecRef.current.crossVectors(forwardVecRef.current, WORLD_UP).normalize();
@@ -400,11 +345,11 @@ function FactoryRigAndTour({
 
       const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
       const tanHalfH = tanHalfV * aspect;
-      const padding = 1.42;
+      const padding = 1.24;
       const maxNdcHalfX = Math.max(0.14, stageWidth / Math.max(1, size.width) / padding);
       const maxNdcHalfY = Math.max(0.14, stageHeight / Math.max(1, size.height) / padding);
 
-      let requiredDist = 1.6;
+      let requiredDist = 2.0;
       for (const wx of [boxMin.x, boxMax.x]) {
         for (const wy of [boxMin.y, boxMax.y]) {
           for (const wz of [boxMin.z, boxMax.z]) {
@@ -518,6 +463,8 @@ function FactoryRigAndTour({
       el.dataset.stageSession = String(sessionIndex + 1).padStart(2, '0');
       el.dataset.camPos = `${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}`;
       el.dataset.camLook = `${smoothedLookRef.current.x.toFixed(2)},${smoothedLookRef.current.y.toFixed(2)},${smoothedLookRef.current.z.toFixed(2)}`;
+      el.dataset.activeSledZ = activeSledZ.toFixed(3);
+      el.dataset.drawCount = String(drawCountRef.current);
     }
 
     if (isMobile) {
@@ -542,14 +489,11 @@ function FactoryRigAndTour({
         }
       }
 
-      const clipTop = Math.max(0, spatialStore.mobileStageTopPx);
-      const clipBottom = Math.min(size.height, Math.max(clipTop + 60, spatialStore.mobileStageBottomPx));
-
       const bounds = {
         minX: Math.round(minX),
         maxX: Math.round(maxX),
-        minY: Math.max(clipTop, Math.round(minY)),
-        maxY: Math.min(clipBottom, Math.round(maxY))
+        minY: Math.round(minY),
+        maxY: Math.round(maxY)
       };
       spatialStore.mobileBoundsPx = bounds;
 
@@ -559,49 +503,35 @@ function FactoryRigAndTour({
         el.dataset.stageMinY = String(bounds.minY);
         el.dataset.stageMaxY = String(bounds.maxY);
         el.dataset.viewOffsetY = String(Math.round(smoothedViewOffsetYRef.current));
-        const feather = Math.min(28, Math.max(12, Math.floor((clipBottom - clipTop) * 0.16)));
-        const maskValue = `linear-gradient(to bottom, transparent 0px, transparent ${clipTop}px, black ${clipTop + feather}px, black ${clipBottom - feather}px, transparent ${clipBottom}px, transparent 100%)`;
-        if (appliedMaskRef.current !== maskValue) {
-          el.style.maskImage = maskValue;
-          el.style.setProperty('-webkit-mask-image', maskValue);
-          appliedMaskRef.current = maskValue;
-        }
       }
-    } else {
-      if (spatialStore.mobileBoundsPx !== null) {
-        spatialStore.mobileBoundsPx = null;
-        if (el) {
-          delete el.dataset.stageMinX;
-          delete el.dataset.stageMaxX;
-          delete el.dataset.stageMinY;
-          delete el.dataset.stageMaxY;
-          delete el.dataset.viewOffsetY;
-        }
-      }
-      if (el && appliedMaskRef.current !== 'none') {
-        el.style.maskImage = 'none';
-        el.style.setProperty('-webkit-mask-image', 'none');
-        appliedMaskRef.current = 'none';
+    } else if (spatialStore.mobileBoundsPx !== null) {
+      spatialStore.mobileBoundsPx = null;
+      if (el) {
+        delete el.dataset.stageMinX;
+        delete el.dataset.stageMaxX;
+        delete el.dataset.stageMinY;
+        delete el.dataset.stageMaxY;
+        delete el.dataset.viewOffsetY;
       }
     }
 
     const currentSession = SESSIONS[sessionIndex] ?? SESSIONS[0];
     const nextLeaders: LeaderAnchorData[] = [];
     if (currentSession) {
-      const lookBase = LOOK_TARGETS[sessionIndex] ?? [0, 0, 0];
       currentSession.leaders.forEach((leader, idx) => {
-        let ax = lookBase[0];
-        let ay = lookBase[1];
-        let az = lookBase[2];
+        let ax = 0.52;
+        let ay = activeSledY;
+        let az = activeSledZ + 0.54;
 
         if (sessionIndex === 0) {
-          const anchor = OVERVIEW_ANCHOR_POSITIONS[idx] ?? [0, 0, 0];
+          const anchor = OVERVIEW_ANCHOR_POSITIONS[idx] ?? [0.58, 0, 0.56];
           ax = anchor[0];
           ay = anchor[1];
           az = anchor[2];
-        } else {
-          const spreadY = (0.5 - idx / Math.max(1, currentSession.leaders.length - 1)) * 0.28;
-          ay += spreadY;
+        } else if (idx > 0) {
+          ax = 0.24;
+          ay = activeSledY;
+          az = -0.58 - 0.44 * explode;
         }
 
         const [sx, sy] = projectToScreen(ax, ay, az);
@@ -622,54 +552,39 @@ function FactoryRigAndTour({
     spatialStore.leaders = nextLeaders;
     spatialStore.notifyLeaders();
 
-    gl.setScissorTest(false);
-    gl.setViewport(0, 0, size.width, size.height);
-    gl.setClearColor(0x000000, 0);
-    gl.clear(true, true, true);
-
-    if (isMobile) {
-      const clipTop = Math.max(0, spatialStore.mobileStageTopPx);
-      const clipBottom = Math.min(
-        size.height,
-        Math.max(clipTop + 60, spatialStore.mobileStageBottomPx)
-      );
-      const scissorY = Math.max(0, size.height - clipBottom);
-      const scissorH = Math.max(1, clipBottom - clipTop);
-      gl.setScissorTest(true);
-      gl.setScissor(0, scissorY, size.width, scissorH);
-      gl.render(scene, camera);
-      gl.setScissorTest(false);
-    } else {
-      gl.render(scene, camera);
-    }
-
     if (moving) {
       invalidate();
     }
-  }, 1);
+  });
 
   return (
     <>
-      <directionalLight position={[-6.5, 8.2, 6.4]} intensity={2.6} color="#fff7e8" />
-      <directionalLight position={[6.8, 3.4, 3.8]} intensity={1.25} color="#dbe4f3" />
-      <directionalLight position={[2.8, 3.6, -6.5]} intensity={1.55} color="#ffe3b5" />
-      <directionalLight position={[-3.2, -4.5, 3.2]} intensity={0.55} color="#c4b5fd" />
-      <pointLight ref={zoneLightRef} color="#a78bfa" intensity={2.6} distance={6.5} decay={2} />
+      <directionalLight position={[-5.5, 6.8, 6.2]} intensity={2.5} color="#f5f7ff" />
+      <directionalLight position={[6.4, 3.2, 4.4]} intensity={1.65} color="#dce6f7" />
+      <directionalLight position={[2.6, 3.4, -6.5]} intensity={1.75} color="#c4b5fd" />
+      <directionalLight position={[-3.0, -4.5, 3.2]} intensity={0.65} color="#8b5cf6" />
+      <pointLight ref={bayLightRef} color="#a78bfa" intensity={2.8} distance={5.2} decay={2} />
 
       <group ref={rootGroupRef}>
-        <ChandelierUpperLayers materials={materials} layerRefs={layerRefs} />
-        <ChandelierMidLayers materials={materials} layerRefs={layerRefs} />
-        <ChandelierLowerLayers materials={materials} layerRefs={layerRefs} />
-        <FactoryGantryFrame materials={materials} zoneRefs={zoneRefs} />
-        <FactoryEastWing materials={materials} zoneRefs={zoneRefs} />
-        <FactoryWestWing materials={materials} zoneRefs={zoneRefs} />
-        <FactoryCoreJunctions materials={materials} zoneRefs={zoneRefs} />
+        <RackChassis42U
+          materials={materials}
+          backplaneRef={backplaneRef}
+          crownRef={crownRef}
+          plinthRef={plinthRef}
+          dockLedRefs={dockLedRefs}
+        />
+        <RackSledsGroup
+          materials={materials}
+          sledRefs={sledRefs}
+          sledLedRefs={sledLedRefs}
+          sledFiberRefs={sledFiberRefs}
+        />
       </group>
     </>
   );
 }
 
-export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
+export function ModularServerRackScene({ isDocumentVisible }: StackSceneProps) {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -723,7 +638,7 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
   const isWebDriver = typeof navigator !== 'undefined' && navigator.webdriver === true;
   const forceAa =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('aa') === '1';
-  const ciDpr = typeof window !== 'undefined' && window.innerWidth < 768 ? 0.5 : 0.25;
+  const ciDpr = typeof window !== 'undefined' && window.innerWidth < 768 ? 0.5 : 0.35;
 
   return (
     <div
@@ -739,14 +654,14 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
         dpr={isWebDriver && !forceAa ? ciDpr : 1}
         shadows={false}
         frameloop={isDocumentVisible ? 'demand' : 'never'}
-        camera={{ fov: 34, position: [6.0, 4.1, 11.8], near: 0.1, far: 64 }}
+        camera={{ fov: 34, position: [3.65, 0.45, 7.6], near: 0.1, far: 64 }}
         gl={{
           alpha: true,
           antialias: !isWebDriver || forceAa,
           powerPreference: 'low-power',
           preserveDrawingBuffer: isWebDriver,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.06
+          toneMappingExposure: 1.08
         }}
         onCreated={({ gl }) => {
           gl.setClearColor(0x000000, 0);
@@ -754,7 +669,7 @@ export function QuantumFactoryScene({ isDocumentVisible }: StackSceneProps) {
         eventSource={rootTarget}
         eventPrefix="client"
       >
-        <FactoryRigAndTour stageContainerRef={stageContainerRef} />
+        <ServerRackRig stageContainerRef={stageContainerRef} />
       </Canvas>
     </div>
   );

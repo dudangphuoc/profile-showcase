@@ -34,10 +34,16 @@ export function syncSpatialFromWindow(): void {
   const currentScroll = Math.max(0, window.scrollY);
   const clampedProgress = Math.max(0, Math.min(1, currentScroll / maxScroll));
   const session = resolveSessionFromProgress(clampedProgress);
+  const changed =
+    Math.abs(clampedProgress - spatialStore.progress) > 1e-5 ||
+    Math.abs(currentScroll - spatialStore.scroll) > 0.5 ||
+    session !== spatialStore.activeSession;
   spatialStore.scroll = currentScroll;
   spatialStore.progress = clampedProgress;
   spatialStore.activeSession = session;
-  spatialStore.requestRender();
+  if (changed) {
+    spatialStore.requestRender();
+  }
 }
 
 export function scrollToSession(index: number): void {
