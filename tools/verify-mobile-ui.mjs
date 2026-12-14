@@ -965,51 +965,25 @@ async function verifyDesktopRetinaDpr(browser, targetUrl, isLive) {
   return { failures, canvasRes };
 }
 
-async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefix, mockRequests) {
+async function verifyDesktopTour(browser, targetUrl, isLive, shotsDir, prefix) {
   const failures = [];
   const meta = {
-    title: '',
-    faviconStatus: 0,
-    faviconContentType: '',
-    dockCount: 0,
-    cornerAlpha: null,
     totalCameraTravel: 0,
     distinctWaypoints: 0,
     activeSledZ: 0,
     idleDraws: -1,
     minCorridorGap: 999,
     maxRackRight: 0,
-    xrayDiffPct: 0,
-    canvasRes: '',
-    askWheelScrollTop: 0,
-    cvWheelScrollTop: 0,
-    cvReachedBottom: false,
-    contactReachedBottom: false,
-    persistedSessionKey: '',
-    turn2ThreadIdSent: '',
-    reloadedMessagesCount: 0,
-    resetCleared: false
+    xrayDiffPct: 0
   };
 
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: shotsDir ? 2 : 1,
-    reducedMotion: 'reduce',
-    acceptDownloads: true
+    reducedMotion: 'reduce'
   });
   try {
     const page = await context.newPage();
-
-    const outboundThreadIds = [];
-    page.on('request', (req) => {
-      if (req.method() === 'POST' && req.url().includes('/copilot.v1.ChatService/Stream')) {
-        const postBuf = req.postDataBuffer();
-        if (postBuf) {
-          outboundThreadIds.push(parseRequestThreadId(postBuf));
-        }
-      }
-    });
-
     if (!isLive) {
       await page.route(
         (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
@@ -1025,107 +999,6 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
           window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
         })
     );
-
-    const faviconHref = await page.evaluate(
-      () => document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '/favicon.svg'
-    );
-    const faviconResp = await page.request.get(new URL(faviconHref, targetUrl).href);
-    meta.faviconStatus = faviconResp.status();
-    meta.faviconContentType = faviconResp.headers()['content-type'] ?? '';
-    const faviconText = await faviconResp.text();
-    if (meta.faviconStatus !== 200) {
-      failures.push(`desktop: ${faviconHref} returned HTTP ${meta.faviconStatus}`);
-    }
-    if (!meta.faviconContentType.toLowerCase().includes('image/svg+xml')) {
-      failures.push(`desktop: ${faviconHref} content-type "${meta.faviconContentType}" missing image/svg+xml`);
-    }
-    if (
-      !faviconText.includes('#09090b') ||
-      !faviconText.includes('#f4f4f5') ||
-      !faviconText.includes('#a78bfa') ||
-      !faviconText.includes('<circle') ||
-      !faviconText.includes('<path')
-    ) {
-      failures.push(`desktop: ${faviconHref} missing required stroke profile SVG elements or hexbox palette`);
-    }
-
-    const desktopCheck = await page.evaluate(() => {
-      const errs = [];
-      const title = document.title;
-      if (!title.startsWith('Profile')) {
-        errs.push(`desktop: document.title "${title}" does not start with "Profile"`);
-      }
-
-      const rootStyle = getComputedStyle(document.documentElement);
-      const tBg = rootStyle.getPropertyValue('--t-bg').trim().toLowerCase();
-      const tPrimary = rootStyle.getPropertyValue('--t-primary').trim().toLowerCase();
-      if (tBg !== '#09090b') {
-        errs.push(`desktop: --t-bg expected #09090b, got "${tBg}"`);
-      }
-      if (tPrimary !== '#8b5cf6') {
-        errs.push(`desktop: --t-primary expected #8b5cf6, got "${tPrimary}"`);
-      }
-
-      const dotGrid = document.querySelector('.dot-grid');
-      if (!dotGrid || !getComputedStyle(dotGrid).backgroundImage.includes('radial-gradient')) {
-        errs.push('desktop: .dot-grid radial-gradient background missing');
-      }
-
-      let cornerAlpha = null;
-      const glCanvas = document.querySelector('[data-stage-canvas] canvas');
-      if (glCanvas instanceof HTMLCanvasElement) {
-        const off = document.createElement('canvas');
-        off.width = 16;
-        off.height = 16;
-        const ctx = off.getContext('2d', { willReadFrequently: true });
-        if (ctx) {
-          ctx.clearRect(0, 0, 16, 16);
-          ctx.drawImage(glCanvas, 0, 0, 16, 16, 0, 0, 16, 16);
-          cornerAlpha = ctx.getImageData(2, 2, 1, 1).data[3] ?? null;
-        }
-      }
-      if (cornerAlpha !== 0) {
-        errs.push(`desktop: WebGL canvas corner alpha expected 0, got ${cornerAlpha}`);
-      }
-
-      const dockBtns = Array.from(document.querySelectorAll('[data-layer-btn]'));
-      if (dockBtns.length !== 16) {
-        errs.push(`desktop: expected 16 dock buttons, found ${dockBtns.length}`);
-      }
-      const dockCodes = dockBtns.map((b) => b.getAttribute('data-layer-btn'));
-      for (let i = 1; i <= 16; i += 1) {
-        const code = String(i).padStart(2, '0');
-        if (!dockCodes.includes(code)) {
-          errs.push(`desktop: missing dock button ${code}`);
-        }
-      }
-      for (const btn of dockBtns) {
-        const rect = btn.getBoundingClientRect();
-        if (rect.width < 16 || rect.height < 16 || rect.right > window.innerWidth) {
-          errs.push(`desktop: dock button ${btn.getAttribute('data-layer-btn')} hidden or overflowing`);
-        }
-      }
-      if (document.documentElement.scrollWidth > window.innerWidth) {
-        errs.push(`desktop: horizontal overflow ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
-      }
-
-      const amberRgb = 'rgb(217, 119, 6)';
-      for (const el of Array.from(document.querySelectorAll('header, nav, article, svg *'))) {
-        const s = getComputedStyle(el);
-        const vals = [s.color, s.backgroundColor, s.borderColor, s.borderLeftColor, s.stroke, s.fill];
-        if (vals.some((v) => v && v.includes(amberRgb))) {
-          errs.push(`desktop: forbidden #D97706 / ${amberRgb} detected on <${el.tagName.toLowerCase()}>`);
-          break;
-        }
-      }
-
-      return { errs, title, dockCount: dockBtns.length, cornerAlpha };
-    });
-
-    failures.push(...desktopCheck.errs);
-    meta.title = desktopCheck.title;
-    meta.dockCount = desktopCheck.dockCount;
-    meta.cornerAlpha = desktopCheck.cornerAlpha;
 
     const desktopErrors = [];
     page.on('pageerror', (err) => desktopErrors.push(`pageerror: ${err.message}`));
@@ -1219,12 +1092,6 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
         } else if (sledZ < minActiveSledZ) {
           minActiveSledZ = sledZ;
         }
-      }
-
-      if (idx === 0 || idx === 7) {
-        const dprCheck = await auditCanvasRetinaDpr(page, `desktop bay ${code}`);
-        failures.push(...dprCheck.failures);
-        meta.canvasRes = `${dprCheck.width}x${dprCheck.height}@${dprCheck.dpr}x`;
       }
 
       const shotTag = desktopShotNames.get(idx);
@@ -1376,8 +1243,166 @@ async function verifyDesktopAndFlows(browser, targetUrl, isLive, shotsDir, prefi
     if (desktopErrors.length > 0) {
       failures.push(...desktopErrors.map((e) => `desktop: runtime error (${e})`));
     }
+  } finally {
+    await context.close();
+  }
 
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  return { failures, meta };
+}
+
+async function verifyDesktopFlows(browser, targetUrl, isLive, shotsDir, prefix, mockRequests) {
+  const failures = [];
+  const meta = {
+    title: '',
+    faviconStatus: 0,
+    faviconContentType: '',
+    dockCount: 0,
+    cornerAlpha: null,
+    askWheelScrollTop: 0,
+    cvWheelScrollTop: 0,
+    cvReachedBottom: false,
+    contactReachedBottom: false,
+    persistedSessionKey: '',
+    turn2ThreadIdSent: '',
+    reloadedMessagesCount: 0,
+    resetCleared: false
+  };
+
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: shotsDir ? 2 : 1,
+    reducedMotion: 'reduce',
+    acceptDownloads: true
+  });
+  try {
+    const page = await context.newPage();
+
+    const outboundThreadIds = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().includes('/copilot.v1.ChatService/Stream')) {
+        const postBuf = req.postDataBuffer();
+        if (postBuf) {
+          outboundThreadIds.push(parseRequestThreadId(postBuf));
+        }
+      }
+    });
+
+    if (!isLive) {
+      await page.route(
+        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+        (route) => route.abort()
+      );
+    }
+
+    await page.goto(targetUrl, { waitUntil: isLive ? 'networkidle' : 'domcontentloaded' });
+    await page.locator('[data-session-panel]').waitFor({ timeout: 10000 });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        })
+    );
+
+    const faviconHref = await page.evaluate(
+      () => document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '/favicon.svg'
+    );
+    const faviconResp = await page.request.get(new URL(faviconHref, targetUrl).href);
+    meta.faviconStatus = faviconResp.status();
+    meta.faviconContentType = faviconResp.headers()['content-type'] ?? '';
+    const faviconText = await faviconResp.text();
+    if (meta.faviconStatus !== 200) {
+      failures.push(`desktop: ${faviconHref} returned HTTP ${meta.faviconStatus}`);
+    }
+    if (!meta.faviconContentType.toLowerCase().includes('image/svg+xml')) {
+      failures.push(`desktop: ${faviconHref} content-type "${meta.faviconContentType}" missing image/svg+xml`);
+    }
+    if (
+      !faviconText.includes('#09090b') ||
+      !faviconText.includes('#f4f4f5') ||
+      !faviconText.includes('#a78bfa') ||
+      !faviconText.includes('<circle') ||
+      !faviconText.includes('<path')
+    ) {
+      failures.push(`desktop: ${faviconHref} missing required stroke profile SVG elements or hexbox palette`);
+    }
+
+    const desktopCheck = await page.evaluate(() => {
+      const errs = [];
+      const title = document.title;
+      if (!title.startsWith('Profile')) {
+        errs.push(`desktop: document.title "${title}" does not start with "Profile"`);
+      }
+
+      const rootStyle = getComputedStyle(document.documentElement);
+      const tBg = rootStyle.getPropertyValue('--t-bg').trim().toLowerCase();
+      const tPrimary = rootStyle.getPropertyValue('--t-primary').trim().toLowerCase();
+      if (tBg !== '#09090b') {
+        errs.push(`desktop: --t-bg expected #09090b, got "${tBg}"`);
+      }
+      if (tPrimary !== '#8b5cf6') {
+        errs.push(`desktop: --t-primary expected #8b5cf6, got "${tPrimary}"`);
+      }
+
+      const dotGrid = document.querySelector('.dot-grid');
+      if (!dotGrid || !getComputedStyle(dotGrid).backgroundImage.includes('radial-gradient')) {
+        errs.push('desktop: .dot-grid radial-gradient background missing');
+      }
+
+      let cornerAlpha = null;
+      const glCanvas = document.querySelector('[data-stage-canvas] canvas');
+      if (glCanvas instanceof HTMLCanvasElement) {
+        const off = document.createElement('canvas');
+        off.width = 16;
+        off.height = 16;
+        const ctx = off.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          ctx.clearRect(0, 0, 16, 16);
+          ctx.drawImage(glCanvas, 0, 0, 16, 16, 0, 0, 16, 16);
+          cornerAlpha = ctx.getImageData(2, 2, 1, 1).data[3] ?? null;
+        }
+      }
+      if (cornerAlpha !== 0) {
+        errs.push(`desktop: WebGL canvas corner alpha expected 0, got ${cornerAlpha}`);
+      }
+
+      const dockBtns = Array.from(document.querySelectorAll('[data-layer-btn]'));
+      if (dockBtns.length !== 16) {
+        errs.push(`desktop: expected 16 dock buttons, found ${dockBtns.length}`);
+      }
+      const dockCodes = dockBtns.map((b) => b.getAttribute('data-layer-btn'));
+      for (let i = 1; i <= 16; i += 1) {
+        const code = String(i).padStart(2, '0');
+        if (!dockCodes.includes(code)) {
+          errs.push(`desktop: missing dock button ${code}`);
+        }
+      }
+      for (const btn of dockBtns) {
+        const rect = btn.getBoundingClientRect();
+        if (rect.width < 16 || rect.height < 16 || rect.right > window.innerWidth) {
+          errs.push(`desktop: dock button ${btn.getAttribute('data-layer-btn')} hidden or overflowing`);
+        }
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth) {
+        errs.push(`desktop: horizontal overflow ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
+      }
+
+      const amberRgb = 'rgb(217, 119, 6)';
+      for (const el of Array.from(document.querySelectorAll('header, nav, article, svg *'))) {
+        const s = getComputedStyle(el);
+        const vals = [s.color, s.backgroundColor, s.borderColor, s.borderLeftColor, s.stroke, s.fill];
+        if (vals.some((v) => v && v.includes(amberRgb))) {
+          errs.push(`desktop: forbidden #D97706 / ${amberRgb} detected on <${el.tagName.toLowerCase()}>`);
+          break;
+        }
+      }
+
+      return { errs, title, dockCount: dockBtns.length, cornerAlpha };
+    });
+
+    failures.push(...desktopCheck.errs);
+    meta.title = desktopCheck.title;
+    meta.dockCount = desktopCheck.dockCount;
+    meta.cornerAlpha = desktopCheck.cornerAlpha;
 
     await page.getByRole('button', { name: /Ask \/ Connect/i }).click();
     await page.locator('[role="dialog"]').waitFor({ timeout: 5000 });
@@ -1647,8 +1672,10 @@ try {
   }
 
   const slice = (process.env.VERIFY_SLICE ?? 'all').trim().toLowerCase();
-  const runMobile = slice === 'all' || slice === 'mobile';
-  const runDesktop = slice === 'all' || slice === 'desktop';
+  const runMobile360 = slice === 'all' || slice === 'mobile' || slice === 'mobile360';
+  const runMobile390 = slice === 'all' || slice === 'mobile' || slice === 'mobile390';
+  const runDesktopTour = slice === 'all' || slice === 'desktop' || slice === 'desktop-tour';
+  const runDesktopFlows = slice === 'all' || slice === 'desktop' || slice === 'desktop-flows';
 
   [sharedBrowserA, sharedBrowserB] = await Promise.all([
     chromium.launch({ executablePath: chromePath, headless: true, args: CHROMIUM_ARGS }),
@@ -1656,33 +1683,29 @@ try {
   ]);
 
   const prefix = liveUrl ? 'live' : 'local';
-  const tasks = [];
-  if (runMobile) {
-    tasks.push(
-      verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix),
-      verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
-    );
-  } else {
-    tasks.push(Promise.resolve({ failures: [], rows: [] }), Promise.resolve({ failures: [], rows: [] }));
-  }
-  if (runDesktop) {
-    tasks.push(
-      verifyDesktopAndFlows(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests),
-      verifyDesktopRetinaDpr(sharedBrowserB, targetUrl, Boolean(liveUrl))
-    );
-  } else {
-    tasks.push(
-      Promise.resolve({ failures: [], meta: null }),
-      Promise.resolve({ failures: [], canvasRes: '' })
-    );
-  }
-
-  const [mobile360, mobile390, desktopResult, retinaResult] = await Promise.all(tasks);
+  const [mobile360, mobile390, desktopTour, desktopFlows, retinaResult] = await Promise.all([
+    runMobile360
+      ? verifyMobileViewport(sharedBrowserA, MOBILE_VIEWPORTS[0], targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
+      : Promise.resolve({ failures: [], rows: [] }),
+    runMobile390
+      ? verifyMobileViewport(sharedBrowserB, MOBILE_VIEWPORTS[1], targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
+      : Promise.resolve({ failures: [], rows: [] }),
+    runDesktopTour
+      ? verifyDesktopTour(sharedBrowserA, targetUrl, Boolean(liveUrl), saveShotsDir, prefix)
+      : Promise.resolve({ failures: [], meta: null }),
+    runDesktopFlows
+      ? verifyDesktopFlows(sharedBrowserB, targetUrl, Boolean(liveUrl), saveShotsDir, prefix, mockRequests)
+      : Promise.resolve({ failures: [], meta: null }),
+    runDesktopFlows
+      ? verifyDesktopRetinaDpr(sharedBrowserA, targetUrl, Boolean(liveUrl))
+      : Promise.resolve({ failures: [], canvasRes: '' })
+  ]);
 
   const mobileResults = [mobile360, mobile390];
   const allFailures = [
     ...mobileResults.flatMap((res) => res.failures),
-    ...desktopResult.failures,
+    ...desktopTour.failures,
+    ...desktopFlows.failures,
     ...retinaResult.failures
   ];
   const summaryRows = mobileResults.flatMap((res) => res.rows);
@@ -1696,7 +1719,13 @@ try {
   }
 
   if (process.env.PRINT_SWEEP_TABLE === '1') {
-    console.log(JSON.stringify({ desktopMeta: desktopResult.meta, rows: summaryRows }, null, 2));
+    console.log(
+      JSON.stringify(
+        { desktopTour: desktopTour.meta, desktopFlows: desktopFlows.meta, retina: retinaResult.canvasRes, rows: summaryRows },
+        null,
+        2
+      )
+    );
   }
   const minGapHdr = summaryRows.length
     ? Math.min(...summaryRows.map((row) => (typeof row.gapHdr === 'number' ? row.gapHdr : 999)))
@@ -1704,17 +1733,36 @@ try {
   const minGapSheet = summaryRows.length
     ? Math.min(...summaryRows.map((row) => (typeof row.gapSheet === 'number' ? row.gapSheet : 999)))
     : 0;
-  if (slice === 'mobile') {
-    console.log(
-      `verify-mobile-ui [mobile]: PASS (64 Peek+Expanded + 2 EXPLODE + 6 mobile dialog tabs/scroll, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px)`
-    );
-  } else {
-    const dm = desktopResult.meta;
-    const canvasRes = retinaResult.canvasRes || dm.canvasRes;
-    console.log(
-      `verify-mobile-ui${slice === 'all' ? '' : ` [${slice}]`}: PASS (${slice === 'all' ? '64 Peek+Expanded + 2 EXPLODE pixel-verified 3D states + 6 mobile dialog tabs/scroll + ' : ''}desktop 16-dock/corridor/dpr/xray-diff/theme/favicon/scrollbar/wheel-scroll-bottom/chat-reload/16-sled-tour/hotswap/idle${slice === 'all' ? ' = 86 checks' : ''}, strict ±1px, minGapHdr=${minGapHdr}px, minGapSheet=${minGapSheet}px, minCorridorGap=${dm.minCorridorGap}px, maxRackRight=${dm.maxRackRight}px, canvasRes=${canvasRes}, xrayDiffPct=${dm.xrayDiffPct}%, idleDraws=${dm.idleDraws}, activeSledZ=${dm.activeSledZ}, askWheelTop=${dm.askWheelScrollTop}px, cvWheelTop=${dm.cvWheelScrollTop}px, cvBottom=${dm.cvReachedBottom}, contactBottom=${dm.contactReachedBottom}, cameraTravel=${dm.totalCameraTravel}u, distinctWaypoints=${dm.distinctWaypoints}/16, title="${dm.title}", favicon=${dm.faviconStatus}, sessionKey="${dm.persistedSessionKey}")`
+  const tour = desktopTour.meta;
+  const flows = desktopFlows.meta;
+  const parts = [];
+  if (summaryRows.length > 0) {
+    parts.push(`minGapHdr=${minGapHdr}px`, `minGapSheet=${minGapSheet}px`);
+  }
+  if (tour) {
+    parts.push(
+      `minCorridorGap=${tour.minCorridorGap}px`,
+      `maxRackRight=${tour.maxRackRight}px`,
+      `xrayDiffPct=${tour.xrayDiffPct}%`,
+      `idleDraws=${tour.idleDraws}`,
+      `activeSledZ=${tour.activeSledZ}`,
+      `cameraTravel=${tour.totalCameraTravel}u`,
+      `distinctWaypoints=${tour.distinctWaypoints}/16`
     );
   }
+  if (flows) {
+    parts.push(
+      `canvasRes=${retinaResult.canvasRes}`,
+      `askWheelTop=${flows.askWheelScrollTop}px`,
+      `cvWheelTop=${flows.cvWheelScrollTop}px`,
+      `cvBottom=${flows.cvReachedBottom}`,
+      `contactBottom=${flows.contactReachedBottom}`,
+      `title="${flows.title}"`,
+      `favicon=${flows.faviconStatus}`,
+      `sessionKey="${flows.persistedSessionKey}"`
+    );
+  }
+  console.log(`verify-mobile-ui${slice === 'all' ? '' : ` [${slice}]`}: PASS (${parts.join(', ')})`);
 } finally {
   await Promise.all([
     sharedBrowserA?.close().catch(() => {}),
